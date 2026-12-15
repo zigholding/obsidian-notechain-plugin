@@ -68,6 +68,11 @@ export class OnlineHttpHandlers {
         return this.vault.handleOnlineVaultStatic(res, parsedUrl);
     }
 
+    /** `/online/api/fs?path=`：静态 HTML 通过 easyapi.fs 读本机文件 */
+    async handleOnlineFs(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {
+        return this.vault.handleOnlineFs(req, res, parsedUrl);
+    }
+
     /** 与 easyapi.file.get_tfile 一致：标题、basename、部分路径、[[链接]] 等均可解析为 vault 路径 */
     async handleOnlineResolveNote(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {
         try {

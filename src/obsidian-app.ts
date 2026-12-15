@@ -144,6 +144,8 @@ export interface NodeFsStats {
 
 export interface NodeReadStream {
 	pipe(destination: unknown): unknown;
+	on(event: 'error', listener: (err: Error) => void): this;
+	destroy?: () => void;
 }
 
 /** Duck-typed Node fs module (no static Node type imports). */

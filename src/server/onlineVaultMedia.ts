@@ -96,9 +96,72 @@ export class OnlineVaultMediaService {
         return f instanceof TFile ? norm : null;
     }
 
+    /**
+     * Obsidian 资源 URL 带缓存参数：`app://<库 id>/<绝对路径>?mtime`。
+     * 查询串留在路径上时，对不上库内文件，在线页就会继续用浏览器打不开的 app://。
+     */
+    private stripResourceQuery(raw: string): string {
+        const cut = raw.indexOf('?');
+        return cut >= 0 ? raw.slice(0, cut) : raw;
+    }
+
+    /** 嵌入的 `src` / `alt` 是维基链接目标（可带 `#` 或 `|宽`），不是 app:// */
+    private resolveWikilinkMedia(link: string, sourcePath: string): string | null {
+        let name = link.trim();
+        if (!name || /^[a-z][a-z0-9+.-]*:/i.test(name)) {
+            return null;
+        }
+        const hash = name.indexOf('#');
+        if (hash >= 0) {
+            name = name.slice(0, hash);
+        }
+        const pipe = name.indexOf('|');
+        if (pipe >= 0) {
+            name = name.slice(0, pipe);
+        }
+        name = name.trim();
+        if (!name) {
+            return null;
+        }
+        const dest = this.app.metadataCache.getFirstLinkpathDest(name, sourcePath);
+        if (dest instanceof TFile) {
+            return dest.path;
+        }
+        const norm = this.normalizeOnlineVaultPath(name.replace(/\\/g, '/'));
+        if (!norm) {
+            return null;
+        }
+        const abs = this.app.vault.getAbstractFileByPath(norm);
+        return abs instanceof TFile ? norm : null;
+    }
+
+    private embedLinkHint(node: Element): string | null {
+        const embed = node.closest('.internal-embed');
+        if (embed) {
+            const src = embed.getAttribute('src');
+            if (src && src.trim()) {
+                return src.trim();
+            }
+        }
+        const alt = node.getAttribute('alt');
+        return alt && alt.trim() ? alt.trim() : null;
+    }
+
+    private resolveDisplayedMediaSrc(src: string, sourcePath: string, node: Element): string | null {
+        const via = this.resolveSrcToVaultPathForOnline(src, sourcePath);
+        if (via) {
+            return via;
+        }
+        if (/^https?:/i.test(src.trim())) {
+            return null;
+        }
+        const hint = this.embedLinkHint(node);
+        return hint ? this.resolveWikilinkMedia(hint, sourcePath) : null;
+    }
+
     /** app://…、file://… 转为 vault 相对路径 */
     private resolveSpecialUrlToVaultPath(raw: string): string | null {
-        let s = raw.trim();
+        let s = this.stripResourceQuery(raw.trim());
         try {
             s = decodeURIComponent(s);
         } catch {
@@ -197,7 +260,7 @@ export class OnlineVaultMediaService {
             if (!src) {
                 return;
             }
-            let vaultPath = this.resolveSrcToVaultPathForOnline(src, sourcePath);
+            let vaultPath = this.resolveDisplayedMediaSrc(src, sourcePath, node);
             if (vaultPath) {
                 node.setAttribute('src', '/online/api/media?path=' + encodeURIComponent(vaultPath));
             }
@@ -207,7 +270,7 @@ export class OnlineVaultMediaService {
             if (!ds) {
                 return;
             }
-            let vaultPath = this.resolveSrcToVaultPathForOnline(ds, sourcePath);
+            let vaultPath = this.resolveDisplayedMediaSrc(ds, sourcePath, node);
             if (vaultPath) {
                 node.setAttribute('data-src', '/online/api/media?path=' + encodeURIComponent(vaultPath));
             }
@@ -305,6 +368,9 @@ export class OnlineVaultMediaService {
             mp3: 'audio/mpeg',
             wav: 'audio/wav',
             ogg: 'audio/ogg',
+            flac: 'audio/flac',
+            m4a: 'audio/mp4',
+            aac: 'audio/aac',
             pdf: 'application/pdf',
             woff: 'font/woff',
             woff2: 'font/woff2',
@@ -375,6 +441,106 @@ export class OnlineVaultMediaService {
             res.end(errorMessage(error) || 'read failed');
         }
     }
+
+    /**
+     * 静态 HTML 经 easyapi.fs 读库外文件（如 `D:/Music/...`）。
+     * `abspath` 认系统绝对路径、库内路径和 `${ENV}`。支持 Range，供 `<audio>` 拖动。
+     */
+    async handleOnlineFs(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {
+        try {
+            const raw = queryString(parsedUrl, 'path').trim();
+            if (!raw) {
+                res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('Bad path');
+                return;
+            }
+            const fsApi = noteChainPlugin(this.app)?.easyapi?.fs;
+            if (!fsApi) {
+                res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('easyapi.fs is not available');
+                return;
+            }
+            if (queryString(parsedUrl, 'images') === '1' || queryString(parsedUrl, 'audio') === '1') {
+                const dir = fsApi.abspath(raw, true);
+                if (!dir || !fsApi.isdir(dir)) {
+                    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+                    res.end('Not found');
+                    return;
+                }
+                const listing = queryString(parsedUrl, 'audio') === '1'
+                    ? listAudioRelative(fsApi, dir)
+                    : {
+                        files: fsApi
+                            .list_dir(dir, true, 0, true)
+                            .map((item) => fsApi.path.basename(item))
+                            .filter((name) => isCoverImageName(name))
+                            .sort((a, b) => a.localeCompare(b, 'zh')),
+                    };
+                res.writeHead(200, {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Cache-Control': queryString(parsedUrl, 'audio') === '1' ? 'no-store' : 'private, max-age=60',
+                });
+                res.end(JSON.stringify(listing));
+                return;
+            }
+            const abs = fsApi.abspath(raw, true);
+            if (!abs || !fsApi.isfile(abs)) {
+                res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+                res.end('Not found');
+                return;
+            }
+            const size = fsApi.fs.statSync(abs).size;
+            const mime = this.onlineMediaMime(fsApi.path.extname(abs));
+            const rangeHeader = headerOne(req.headers, 'range');
+            const range = rangeHeader ? parseByteRange(rangeHeader, size) : null;
+            if (rangeHeader && !range) {
+                res.writeHead(416, {
+                    'Content-Range': 'bytes */' + String(size),
+                    'Accept-Ranges': 'bytes',
+                });
+                res.end();
+                return;
+            }
+            const start = range ? range.start : 0;
+            const end = range ? range.end : size - 1;
+            const headers: Record<string, string | number> = {
+                'Content-Type': mime,
+                'Accept-Ranges': 'bytes',
+                'Cache-Control': 'private, max-age=3600',
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Length': size === 0 ? 0 : end - start + 1,
+            };
+            if (range) {
+                headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
+            }
+            res.writeHead(range ? 206 : 200, headers);
+            if (size === 0) {
+                res.end();
+                return;
+            }
+            const stream = fsApi.fs.createReadStream(abs, { start, end });
+            stream.on('error', (err: Error) => {
+                if (!res.headersSent) {
+                    res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+                    res.end(errorMessage(err) || 'read failed');
+                    return;
+                }
+                res.socket?.destroy?.();
+            });
+            res.on('close', () => {
+                if (!res.writableEnded) {
+                    stream.destroy?.();
+                }
+            });
+            stream.pipe(res);
+        } catch (error: unknown) {
+            if (res.headersSent) {
+                return;
+            }
+            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end(errorMessage(error) || 'read failed');
+        }
+    }
 }
 
 export function queryString(parsed: ParsedReqUrl, key: string): string {
@@ -424,6 +590,147 @@ function htmlLookupName(raw: string): string | null {
     }
     const fileName = withFragment[1].trim();
     return fileName || null;
+}
+
+function headerOne(
+    headers: HttpReq['headers'],
+    name: string,
+): string {
+    const value = headers[name] ?? headers[name.toLowerCase()];
+    if (typeof value === 'string') {
+        return value;
+    }
+    if (Array.isArray(value) && typeof value[0] === 'string') {
+        return value[0];
+    }
+    return '';
+}
+
+const COVER_IMAGE_EXT = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif']);
+const AUDIO_EXT = new Set(['flac', 'mp3', 'wav', 'ape', 'aac', 'm4a', 'ogg', 'opus']);
+const AUDIO_LIST_MAX = 20000;
+const AUDIO_LIST_DEPTH = 8;
+
+type FsListApi = {
+    isdir: (path: string) => boolean;
+    isfile: (path: string) => boolean;
+    list_dir: (path: string, onlyFiles?: boolean, recursive?: number, excludeHidden?: boolean) => string[];
+    path: { basename: (p: string, ext?: string) => string; extname: (p: string) => string };
+};
+
+/** 相对 `root` 的音频路径，正斜杠。深度和数量有上限，避免扫到整块盘。 */
+function listAudioRelative(fsApi: FsListApi, root: string): { files: string[]; truncated: boolean } {
+    const files: string[] = [];
+    const seen = new Set<string>();
+    let truncated = false;
+    const rootKey = root.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+    const walk = (dir: string, depth: number) => {
+        if (truncated) {
+            return;
+        }
+        const dirKey = dir.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
+        if (seen.has(dirKey)) {
+            return;
+        }
+        seen.add(dirKey);
+        if (depth > AUDIO_LIST_DEPTH) {
+            truncated = true;
+            return;
+        }
+        const items = fsApi.list_dir(dir, false, 0, true);
+        const subdirs: string[] = [];
+        for (const item of items) {
+            if (fsApi.isdir(item)) {
+                subdirs.push(item);
+                continue;
+            }
+            if (!fsApi.isfile(item) || files.length >= AUDIO_LIST_MAX) {
+                if (files.length >= AUDIO_LIST_MAX) {
+                    truncated = true;
+                }
+                continue;
+            }
+            const base = fsApi.path.basename(item);
+            if (base.toLowerCase().includes('.downloading')) {
+                continue;
+            }
+            const ext = fsApi.path.extname(item).replace(/^\./, '').toLowerCase();
+            if (!AUDIO_EXT.has(ext)) {
+                continue;
+            }
+            const rel = audioRelPath(rootKey, item);
+            if (rel) {
+                files.push(rel);
+            }
+        }
+        for (const sub of subdirs) {
+            walk(sub, depth + 1);
+            if (truncated) {
+                return;
+            }
+        }
+    };
+    walk(root, 0);
+    files.sort((a, b) => a.localeCompare(b, 'zh'));
+    return { files, truncated };
+}
+
+function audioRelPath(rootKey: string, file: string): string | null {
+    const norm = file.replace(/\\/g, '/');
+    const prefix = rootKey + '/';
+    if (!norm.toLowerCase().startsWith(prefix)) {
+        return null;
+    }
+    const rel = norm.slice(prefix.length);
+    if (!rel || rel.split('/').includes('..')) {
+        return null;
+    }
+    return rel;
+}
+
+function isCoverImageName(name: string): boolean {
+    const dot = name.lastIndexOf('.');
+    if (dot <= 0) {
+        return false;
+    }
+    return COVER_IMAGE_EXT.has(name.slice(dot + 1).toLowerCase());
+}
+
+/** `bytes=start-end` 的第一段。不合法时返回 null。 */
+function parseByteRange(header: string, size: number): { start: number; end: number } | null {
+    if (size <= 0) {
+        return null;
+    }
+    const first = header.split(',')[0]?.trim() ?? '';
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(first);
+    if (!match) {
+        return null;
+    }
+    const startStr = match[1] ?? '';
+    const endStr = match[2] ?? '';
+    if (!startStr && !endStr) {
+        return null;
+    }
+    if (!startStr) {
+        const suffix = Number(endStr);
+        if (!Number.isInteger(suffix) || suffix <= 0) {
+            return null;
+        }
+        const len = Math.min(suffix, size);
+        return { start: size - len, end: size - 1 };
+    }
+    const start = Number(startStr);
+    let end = endStr === '' ? size - 1 : Number(endStr);
+    if (!Number.isInteger(start) || !Number.isInteger(end)) {
+        return null;
+    }
+    if (start < 0 || start >= size || end < start) {
+        return null;
+    }
+    if (end >= size) {
+        end = size - 1;
+    }
+    return { start, end };
 }
 
 function vaultPathFromOnlineStatic(pathname: string | null): string | null {

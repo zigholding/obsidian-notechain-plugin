@@ -214,6 +214,8 @@ export class HTTPServer {
                     await this.online.handleOnlineResolveLink(req, res, parsedUrl);
                 } else if (parsedUrl.pathname === '/online/api/media' && req.method === 'GET') {
                     await this.online.handleOnlineMedia(req, res, parsedUrl);
+                } else if (parsedUrl.pathname === '/online/api/fs' && req.method === 'GET') {
+                    await this.online.handleOnlineFs(req, res, parsedUrl);
                 } else if (parsedUrl.pathname === '/online/api/textarea-exec' && req.method === 'POST') {
                     await this.online.handleOnlineTextareaExec(req, res);
                 } else if (await this.oldbuddy.handle(req, res, parsedUrl)) {
