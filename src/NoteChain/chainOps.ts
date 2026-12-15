@@ -15,22 +15,29 @@ export class NoteChainChainOps {
 	children!: Record<string, TAbstractFile[]>;
 
 
+	/** True when frontmatter already has Prev/Next, even if the target is not in this folder yet. */
+	note_has_chain_link(this: NoteChain, note: TFile): boolean {
+		if (!this.app.metadataCache.getFileCache(note)) { return false; }
+		const prev = this.plugin.editor.get_frontmatter(note, this.prev);
+		const next = this.plugin.editor.get_frontmatter(note, this.next);
+		return (typeof prev === 'string' && prev !== '') || (typeof next === 'string' && next !== '');
+	}
+
+	/**
+	 * Append notes that have no Prev/Next yet.
+	 * Notes that already have a link are left alone (move, rename, sync).
+	 */
 	async chain_fill_folder_orphans(this: NoteChain, file: TFile, notes: TFile[]) {
 		if (!file || notes.length === 0) { return false; }
 
-		const noteSet = new Set(notes);
-		const visited = new Set<TFile>();
-		const chains: TFile[][] = [];
+		const linked: TFile[] = [];
+		const blanks: TFile[] = [];
 		for (const note of notes) {
-			if (visited.has(note)) { continue; }
-			const chain = this.get_chain_among(note, noteSet);
-			for (const n of chain) { visited.add(n); }
-			chains.push(chain);
+			if (!this.app.metadataCache.getFileCache(note)) { continue; }
+			if (this.note_has_chain_link(note)) { linked.push(note); }
+			else { blanks.push(note); }
 		}
-
-		if (chains.length === 1 && chains[0].length === notes.length) {
-			return false;
-		}
+		if (blanks.length === 0) { return false; }
 
 		const folderPath = file.parent?.path ?? '';
 		const base: TAbstractFile[] = this.children[folderPath] ?? notes;
@@ -42,32 +49,30 @@ export class NoteChainChainOps {
 			const d = baseIndex(a) - baseIndex(b);
 			return d !== 0 ? d : a.name.localeCompare(b.name);
 		};
+		const orderedBlanks = [...blanks].sort(byBaseThenName);
 
-		const multi = chains.filter(c => c.length > 1);
-		const orphans = chains.filter(c => c.length === 1).map(c => c[0]);
-
-		if (multi.length === 0) {
-			if (orphans.length <= 1) { return false; }
-			await this.chain_concat_tfiles([...orphans].sort(byBaseThenName));
+		if (linked.length === 0) {
+			if (orderedBlanks.length <= 1) { return false; }
+			await this.chain_concat_tfiles(orderedBlanks);
 			return true;
 		}
 
-		if (orphans.length === 0) { return false; }
-
-		multi.sort((a, b) => {
+		const noteSet = new Set(linked);
+		const visited = new Set<TFile>();
+		const chains: TFile[][] = [];
+		for (const note of linked) {
+			if (visited.has(note)) { continue; }
+			const chain = this.get_chain_among(note, noteSet);
+			for (const n of chain) { visited.add(n); }
+			if (chain.length > 0) { chains.push(chain); }
+		}
+		if (chains.length === 0) { return false; }
+		chains.sort((a, b) => {
 			if (b.length !== a.length) { return b.length - a.length; }
 			return Math.min(...a.map(baseIndex)) - Math.min(...b.map(baseIndex));
 		});
-		const main = multi[0];
-		const orderedOrphans = [...orphans].sort(byBaseThenName);
-
-		for (const orphan of orderedOrphans) {
-			await this.chain_pop_node(orphan);
-			await this.chain_set_prev(orphan, null);
-			await this.chain_set_next(orphan, null);
-		}
-		const tail = main[main.length - 1];
-		await this.chain_concat_tfiles([tail, ...orderedOrphans]);
+		const tail = chains[0][chains[0].length - 1];
+		await this.chain_concat_tfiles([tail, ...orderedBlanks]);
 		return true;
 	}
 
@@ -137,31 +142,35 @@ export class NoteChainChainOps {
 
 		if (tfiles.contains(anchor)) { return; }
 
-		let xtfiles = this.sort_tfiles_by_chain(tfiles);
+		const ordered = this.sort_tfiles_by_chain(tfiles)
+			.filter((f): f is TFile => f instanceof TFile);
 
-
-		// 移动文件，打断旧链
-		for (let tfile of xtfiles) {
-			if (!(tfile instanceof TFile)) { continue; }
-			if (anchor.parent) {
-				if (same_folder && tfile.parent?.path != anchor.parent?.path) {
-					let dst = anchor.parent.path + "/" + tfile.name;
-					try {
-						await this.app.fileManager.renameFile(tfile, dst);
-					} catch {
-						// rename can fail if destination exists
+		this.plugin._suspendChainOnRename++;
+		try {
+			for (const tfile of ordered) {
+				if (anchor.parent) {
+					if (same_folder && tfile.parent?.path != anchor.parent?.path) {
+						const dst = anchor.parent.path + "/" + tfile.name;
+						try {
+							await this.app.fileManager.renameFile(tfile, dst);
+						} catch {
+							// rename can fail if destination exists
+						}
 					}
-
+					await this.chain_pop_node(tfile);
 				}
-				await this.chain_pop_node(tfile)
 			}
-		}
 
-		tfiles.unshift(anchor)
-		let anchor_next = this.get_next_note(anchor);
-		if (anchor_next) { tfiles.push(anchor_next) }
-		await this.chain_concat_tfiles(tfiles);
-		for (let dst of tfiles.slice(1, tfiles.length - 1)) {
+			const seq: TFile[] = [anchor, ...ordered];
+			const anchorNext = this.get_next_note(anchor);
+			if (anchorNext && !seq.includes(anchorNext)) { seq.push(anchorNext); }
+			await this.chain_concat_tfiles(seq);
+		} finally {
+			this.plugin._suspendChainOnRename--;
+			if (anchor.parent) { this.refresh_folder(anchor.parent, true); }
+			void this.plugin.explorer?.sort();
+		}
+		for (const dst of ordered) {
 			await this.plugin.editor.set_frontmatter_align_file(
 				anchor, dst, this.plugin.settings.notechain.field_of_confluence_tab_format
 			)

@@ -2,7 +2,8 @@ import {
 	Notice,
 	Plugin,
 	Platform,
-	TFile
+	TFile,
+	TFolder
 } from 'obsidian';
 
 import { NoteChain } from './NoteChain';
@@ -57,10 +58,19 @@ export default class NoteChainPlugin extends Plugin {
 	_autoNotechainBusy: Set<string> | null = null;
 	_chainSortQuietUntil: Map<string, number> | null = null;
 	_chainSortQuietTimers: Map<string, number> | null = null;
+	/** Folder rename oldPath → newPath, so descendant events are not treated as moves. */
+	_folderRenames: Map<string, string> | null = null;
+	_folderRenameClear: number | null = null;
+	/** >0 while a batch move is rewriting paths; skip per-file chain repair. */
+	_suspendChainOnRename = 0;
+	_autoNotechainTries: Map<string, number> | null = null;
+	_folderRefreshTimers: Map<string, number> | null = null;
+	_explorerSortTimer: number | null = null;
 	_startupToken = 0;
 
 	/** Skip chain re-walk (rename link rewrite would scramble explorer order). */
 	quiet_chain_sort(folderPath: string, ms = 1500) {
+		if (!folderPath || folderPath === '/') { return; }
 		this._chainSortQuietUntil = this._chainSortQuietUntil || new Map();
 		this._chainSortQuietTimers = this._chainSortQuietTimers || new Map();
 		const until = Date.now() + ms;
@@ -81,16 +91,77 @@ export default class NoteChainPlugin extends Plugin {
 	}
 
 	is_chain_sort_quiet(folderPath: string): boolean {
-		const quietUntil = this._chainSortQuietUntil;
-		const until = quietUntil?.get(folderPath);
-		if (until == null) {
-			return false;
+		let path = folderPath;
+		while (path) {
+			const quietUntil = this._chainSortQuietUntil;
+			const until = quietUntil?.get(path);
+			if (until != null) {
+				if (Date.now() < until) {
+					return true;
+				}
+				quietUntil?.delete(path);
+			}
+			if (path === '/' || path === '') {
+				break;
+			}
+			const slash = path.lastIndexOf('/');
+			path = slash < 0 ? '/' : (path.slice(0, slash) || '/');
 		}
-		if (Date.now() >= until) {
-			quietUntil?.delete(folderPath);
-			return false;
+		return false;
+	}
+
+	/** Remember a folder path change so child rename events are not handled as moves. */
+	note_folder_renamed(oldPath: string, newPath: string) {
+		if (!oldPath || oldPath === newPath) { return; }
+		this._folderRenames = this._folderRenames || new Map();
+		this._folderRenames.set(oldPath, newPath);
+		if (this._folderRenameClear != null) {
+			window.clearTimeout(this._folderRenameClear);
 		}
-		return true;
+		this._folderRenameClear = window.setTimeout(() => {
+			this._folderRenames?.clear();
+			this._folderRenameClear = null;
+		}, 8000);
+	}
+
+	/** True when `oldPath → newPath` is only an ancestor folder being renamed or moved. */
+	is_descendant_folder_rename(oldPath: string, newPath: string): boolean {
+		const map = this._folderRenames;
+		if (!map || !oldPath || oldPath === newPath) { return false; }
+		for (const [from, to] of map) {
+			if (oldPath === from) { continue; }
+			const prefix = from.endsWith('/') ? from : from + '/';
+			if (!oldPath.startsWith(prefix)) { continue; }
+			const suffix = oldPath.slice(from.length);
+			if (newPath === to + suffix) { return true; }
+		}
+		return false;
+	}
+
+	/** One explorer sort after a burst of renames. */
+	schedule_explorer_sort(delayMs = 200) {
+		if (this._explorerSortTimer != null) {
+			window.clearTimeout(this._explorerSortTimer);
+		}
+		this._explorerSortTimer = window.setTimeout(() => {
+			this._explorerSortTimer = null;
+			void this.explorer?.sort();
+		}, delayMs);
+	}
+
+	/** Rebuild one folder's chain order after a burst of moves, not on every file. */
+	schedule_folder_chain_refresh(folder: TFolder | null, delayMs = 800) {
+		if (!folder || this._suspendChainOnRename > 0) { return; }
+		this._folderRefreshTimers = this._folderRefreshTimers || new Map();
+		const prev = this._folderRefreshTimers.get(folder.path);
+		if (prev != null) { window.clearTimeout(prev); }
+		const timer = window.setTimeout(() => {
+			this._folderRefreshTimers?.delete(folder.path);
+			if (this._suspendChainOnRename > 0) { return; }
+			this.chain?.refresh_folder(folder, true);
+			void this.explorer?.sort();
+		}, delayMs);
+		this._folderRefreshTimers.set(folder.path, timer);
 	}
 
 	/** 原 NCEditor API：与 `easyapi.editor` 相同 */
@@ -310,6 +381,18 @@ export default class NoteChainPlugin extends Plugin {
 				this.wordcount.filter(x) && !x.basename.contains('.sync-conflict')
 			);
 			if (notes.length == 0) { return; }
+
+			const uncached = notes.some((n) => !this.app.metadataCache.getFileCache(n));
+			if (uncached) {
+				const tries = this._autoNotechainTries?.get(folderPath) ?? 0;
+				if (tries < 8) {
+					this._autoNotechainTries = this._autoNotechainTries || new Map();
+					this._autoNotechainTries.set(folderPath, tries + 1);
+					this.schedule_auto_notechain(file, 1000);
+					return;
+				}
+			}
+			this._autoNotechainTries?.delete(folderPath);
 
 			const changed = await this.chain.chain_fill_folder_orphans(file, notes);
 			if (file.parent) {

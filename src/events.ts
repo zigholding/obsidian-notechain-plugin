@@ -83,30 +83,50 @@ const onRenameFile = (plugin: NoteChainPlugin) => {
 	plugin.registerEvent(plugin.app.vault.on(
 		'rename',
 		async (file: TAbstractFile, oldPath: string) => {
+			if (file instanceof TFolder) {
+				plugin.note_folder_renamed(oldPath, file.path);
+			}
 			const slash = oldPath.lastIndexOf('/');
 			const oldFolder = slash >= 0
 				? plugin.app.vault.getFolderByPath(oldPath.slice(0, slash))
 				: plugin.app.vault.getFolderByPath('/');
 			const sameFolder = oldFolder == file.parent;
-			if (
-				file instanceof TFile &&
-				!sameFolder &&
-				plugin.settings.notechain.auto_notechain
-			) {
-				await plugin.chain.chain_pop_node(file);
-				plugin.schedule_auto_notechain(file);
-			}
-			if (sameFolder) {
+			const folderCascade = plugin.is_descendant_folder_rename(oldPath, file.path);
+			if (folderCascade) {
 				if (file instanceof TFolder) {
 					plugin.chain.remap_children_folder_path(oldPath, file.path);
-					plugin.quiet_chain_sort(file.path);
 				}
+				const quietPath = file instanceof TFolder ? file.path : (file.parent?.path ?? '');
+				plugin.quiet_chain_sort(quietPath, 8000);
 				if (file.parent) {
-					plugin.quiet_chain_sort(file.parent.path);
+					plugin.quiet_chain_sort(file.parent.path, 8000);
+				}
+				plugin.explorer.refresh_display_text(file);
+				void plugin.explorer.set_fileitem_style_of_file(file);
+				plugin.schedule_explorer_sort();
+				return;
+			} else if (plugin._suspendChainOnRename > 0) {
+				if (file.parent) { plugin.quiet_chain_sort(file.parent.path, 30000); }
+				if (oldFolder) { plugin.quiet_chain_sort(oldFolder.path, 30000); }
+				return;
+			} else if (file instanceof TFolder) {
+				plugin.chain.remap_children_folder_path(oldPath, file.path);
+				plugin.quiet_chain_sort(file.path, 8000);
+				if (file.parent) { plugin.quiet_chain_sort(file.parent.path, 8000); }
+				if (oldFolder && oldFolder !== file.parent) {
+					plugin.quiet_chain_sort(oldFolder.path, 8000);
+				}
+				plugin.schedule_explorer_sort();
+			} else if (sameFolder) {
+				if (file.parent) {
+					plugin.quiet_chain_sort(file.parent.path, 1500);
 				}
 			} else {
-				if (oldFolder) plugin.chain.refresh_folder(oldFolder);
-				plugin.chain.refresh_tfile(file);
+				// Cross-folder move. Keep Prev/Next as they are so a moved run stays in order.
+				if (file.parent) { plugin.quiet_chain_sort(file.parent.path, 2500); }
+				if (oldFolder) { plugin.quiet_chain_sort(oldFolder.path, 2500); }
+				plugin.schedule_folder_chain_refresh(file.parent, 2000);
+				plugin.schedule_folder_chain_refresh(oldFolder, 2000);
 			}
 			await plugin.explorer.sort();
 			const refreshLabels = () => {

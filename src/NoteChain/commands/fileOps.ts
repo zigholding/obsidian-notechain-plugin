@@ -56,10 +56,36 @@ export const move_file_to_another_folder = (plugin:NoteChainPlugin) => ({
 		if(!folder){
 			return;
 		}
-		for(let tfile of tfiles){
-			await plugin.easyapi.file.move(tfile, folder);
+		const parents = new Set<TFolder>();
+		for (const tfile of tfiles) {
+			if (tfile.parent) { parents.add(tfile.parent); }
 		}
-		
+		const ordered = plugin.chain.sort_tfiles_by_chain(
+			tfiles.filter((f) => f.extension === 'md')
+		).filter((f): f is TFile => f instanceof TFile);
+
+		plugin._suspendChainOnRename++;
+		for (const parent of parents) { plugin.quiet_chain_sort(parent.path, 30000); }
+		plugin.quiet_chain_sort(folder.path, 30000);
+		try {
+			for (const tfile of tfiles) {
+				await plugin.easyapi.file.move(tfile, folder);
+			}
+			const landed = ordered.filter((f) => f.parent === folder);
+			if (landed.length > 1) {
+				const now = plugin.chain.sort_tfiles_by_chain(landed)
+					.filter((f): f is TFile => f instanceof TFile);
+				const same = now.length === landed.length && now.every((f, i) => f === landed[i]);
+				if (!same) {
+					await plugin.chain.chain_concat_tfiles(landed);
+				}
+			}
+		} finally {
+			plugin._suspendChainOnRename--;
+			for (const parent of parents) { plugin.chain.refresh_folder(parent, true); }
+			plugin.chain.refresh_folder(folder, true);
+			await plugin.explorer.sort();
+		}
 	}
 });
 

@@ -89,11 +89,11 @@ export class NoteChainFolderChildren {
 		this.children = next;
 	}
 
-	refresh_folder(this: NoteChain, tfolder: TFolder) {
+	refresh_folder(this: NoteChain, tfolder: TFolder, force = false) {
 		if (!tfolder?.children) {
 			return;
 		}
-		if (this.plugin.is_chain_sort_quiet(tfolder.path)) {
+		if (!force && this.plugin.is_chain_sort_quiet(tfolder.path)) {
 			return;
 		}
 		if (!this.children) {

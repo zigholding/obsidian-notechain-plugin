@@ -737,8 +737,7 @@ export class File {
 			return;
 		}
 
-		let dst = xfolder.path + "/" + xfile.name;
-		console.log(dst);
+		const dst = xfolder.path + "/" + xfile.name;
 		if(this.get_tfile(dst,true)){
 			new Notice('文件已存在');
 		}else{

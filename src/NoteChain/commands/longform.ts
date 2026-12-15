@@ -65,8 +65,13 @@ export const cmd_longform2notechain = (plugin:NoteChainPlugin) => ({
 			return;
 		}
 
-		if(!names.contains(curr.basename)){
-			names.unshift(curr.basename);
+		const folderName = curr.basename;
+		names = names.filter((n: string) => n !== folderName);
+		names.unshift(folderName);
+		const tabField = plugin.settings.notechain.field_of_confluence_tab_format;
+		const folderLevel = plugin.editor.get_frontmatter(curr, tabField);
+		if (folderLevel != null && folderLevel !== '') {
+			await plugin.editor.set_frontmatter(curr, tabField, null);
 		}
 
 		if(curr.parent==null){return};
