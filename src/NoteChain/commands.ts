@@ -8,7 +8,7 @@ import { cmd_sort_file_explorer, clear_inlinks, move_file_to_another_folder, rep
 import { cmd_mermaid_flowchart_link, cmd_mermaid_flowchart_folder, cmd_mermaid_flowchart_auto } from './commands/mermaid';
 import { cmd_toogle_css_block_in_note, cmd_set_frontmatter, cmd_pick_note_background_color, cmd_move_next_level, cmd_move_none_level, cmd_move_prev_level } from './commands/frontmatterLevel';
 import { cmd_execute_template_modal, cmd_insert_command_id, cmd_open_note_in_modal, cmd_open_note_in_view, cmd_execut_current_note } from './commands/templatesViews';
-import { cmd_open_oldbuddy, cmd_generate_mcp_skill } from './commands/desktopExtras';
+import { cmd_open_oldbuddy, cmd_open_html_online, cmd_generate_mcp_skill } from './commands/desktopExtras';
 
 const commandBuilders = [
 	cmd_generate_mcp_skill,
@@ -52,6 +52,7 @@ const commandBuildersDesktop = [
 	cmd_file_open_with_system_app,
 	cmd_file_show_in_system_explorer,
 	cmd_open_oldbuddy,
+	cmd_open_html_online,
 ]
 
 export function addNoteChainCommands(plugin:NoteChainPlugin) {

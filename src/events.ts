@@ -8,6 +8,8 @@ import {
 
 import NoteChainPlugin from './plugin';
 import { moveSelectedNotesAsNext } from './NoteChain/chainInsert';
+import { isOnlineHtmlFile, openHtmlInOnline } from './NoteChain/commands/desktopExtras';
+import { isMobileApp } from './obsidian-app';
 
 const displayFieldByFile = new WeakMap<TFile, unknown>();
 const bgColorByFile = new WeakMap<TFile, unknown>();
@@ -242,6 +244,23 @@ const onFileMenuMoveAsNextNote = (plugin: NoteChainPlugin) => {
 	);
 };
 
+const onFileMenuOpenHtmlOnline = (plugin: NoteChainPlugin) => {
+	if (isMobileApp(plugin.app)) return;
+	plugin.registerEvent(
+		plugin.app.workspace.on('file-menu', (menu, file) => {
+			if (!(file instanceof TFile) || !isOnlineHtmlFile(file)) return;
+			menu.addItem((item) => {
+				item
+					.setTitle(plugin.strings.cmd_open_html_online)
+					.setIcon('globe')
+					.onClick(() => {
+						void openHtmlInOnline(plugin, file);
+					});
+			});
+		})
+	);
+};
+
 const onMetadataChanged = (plugin: NoteChainPlugin) => {
 	plugin.registerEvent(
 		plugin.app.metadataCache.on(
@@ -373,6 +392,7 @@ const eventBuilders = [
 	onRenameFile,
 	onFileMenuCreateNextNote,
 	onFileMenuMoveAsNextNote,
+	onFileMenuOpenHtmlOnline,
 	onMetadataChanged
 ];
 

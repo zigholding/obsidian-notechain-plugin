@@ -248,6 +248,14 @@ export class Strings{
         }
     }
 
+    get cmd_open_html_online(){
+        if(this.language=='zh'){
+            return '用 Online 打开'
+        }else{
+            return "Open in Online";
+        }
+    }
+
     get cmd_insert_command_id(){
         if(this.language=='zh'){
             return '插入命令ID'

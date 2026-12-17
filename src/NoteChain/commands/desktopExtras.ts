@@ -1,10 +1,33 @@
 import {
-	Notice
+	Notice,
+	TFile,
 } from 'obsidian';
 
 import type NoteChainPlugin from '../../plugin';
 import { isMobileApp, obsidianApp, desktopNode, type WebviewerInternalPlugin, type NodeFsModule } from '../../obsidian-app';
 import { errorMessage } from '../../ts-helpers';
+
+export function isOnlineHtmlFile(file: TFile | null): file is TFile {
+	if (!file) return false;
+	const ext = file.extension.toLowerCase();
+	return ext === 'html' || ext === 'htm';
+}
+
+/** 用本机 HTTP 打开 `/online?filename=<库内路径>`。Web Viewer 优先，否则用笔记页面。 */
+export async function openHtmlInOnline(plugin: NoteChainPlugin, file: TFile): Promise<void> {
+	if (!plugin.httpServer?.isHttpRunning()) {
+		new Notice(plugin.strings.cmd_open_oldbuddy_http_off);
+		return;
+	}
+	const url = `${plugin.httpServer.getHttpBaseUrl()}/online?filename=${encodeURIComponent(file.path)}`;
+	const wv = obsidianApp(plugin.app).internalPlugins?.getEnabledPluginById?.('webviewer') as
+		WebviewerInternalPlugin | undefined;
+	if (wv?.openUrl) {
+		await wv.openUrl(url, true);
+		return;
+	}
+	await plugin.chain.open_note_in_view(url);
+}
 
 export const cmd_open_oldbuddy = (plugin: NoteChainPlugin) => ({
 	id: 'open-oldbuddy-webviewer',
@@ -23,6 +46,19 @@ export const cmd_open_oldbuddy = (plugin: NoteChainPlugin) => ({
 			return;
 		}
 		await plugin.chain.open_note_in_view(url);
+	},
+});
+
+export const cmd_open_html_online = (plugin: NoteChainPlugin) => ({
+	id: 'open-html-online',
+	name: plugin.strings.cmd_open_html_online,
+	icon: 'globe',
+	checkCallback: (checking: boolean) => {
+		const file = plugin.app.workspace.getActiveFile();
+		if (!isOnlineHtmlFile(file)) return false;
+		if (checking) return true;
+		void openHtmlInOnline(plugin, file);
+		return true;
 	},
 });
 
