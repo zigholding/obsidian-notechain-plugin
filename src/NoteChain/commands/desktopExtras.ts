@@ -13,13 +13,26 @@ export function isOnlineHtmlFile(file: TFile | null): file is TFile {
 	return ext === 'html' || ext === 'htm';
 }
 
-/** 用本机 HTTP 打开 `/online?filename=<库内路径>`。Web Viewer 优先，否则用笔记页面。 */
+/** 没有另一份同名 HTML 时用文件名，否则用库内路径。 */
+function onlineHtmlFilename(plugin: NoteChainPlugin, file: TFile): string {
+	const name = file.name.toLowerCase();
+	let same = 0;
+	for (const item of plugin.app.vault.getFiles()) {
+		if (item.name.toLowerCase() !== name || !isOnlineHtmlFile(item)) continue;
+		same += 1;
+		if (same > 1) return file.path;
+	}
+	return file.name;
+}
+
+/** 用本机 HTTP 打开 `/online?filename=`。Web Viewer 优先，否则用笔记页面。 */
 export async function openHtmlInOnline(plugin: NoteChainPlugin, file: TFile): Promise<void> {
 	if (!plugin.httpServer?.isHttpRunning()) {
 		new Notice(plugin.strings.cmd_open_oldbuddy_http_off);
 		return;
 	}
-	const url = `${plugin.httpServer.getHttpBaseUrl()}/online?filename=${encodeURIComponent(file.path)}`;
+	const filename = onlineHtmlFilename(plugin, file);
+	const url = `${plugin.httpServer.getHttpBaseUrl()}/online?filename=${encodeURIComponent(filename)}`;
 	const wv = obsidianApp(plugin.app).internalPlugins?.getEnabledPluginById?.('webviewer') as
 		WebviewerInternalPlugin | undefined;
 	if (wv?.openUrl) {
