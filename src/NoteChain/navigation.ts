@@ -510,6 +510,8 @@ export class NoteChainNavigation {
 
 	get_chain(this: NoteChain, tfile = this.current_note, prev = 10, next = 10, with_self = true,across=false): TFile[] {
 		if (tfile == null) { return []; }
+		if (typeof prev !== 'number' || Number.isNaN(prev)) { prev = 0; }
+		if (typeof next !== 'number' || Number.isNaN(next)) { next = 0; }
 
 		let res: TFile[] = [];
 		if (with_self) {

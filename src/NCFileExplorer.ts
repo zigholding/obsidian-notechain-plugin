@@ -117,6 +117,9 @@ export class NCFileExplorer{
 					let plugin = noteChainPlugin(this.app);
 					if (plugin) {
 						try {
+							if (!plugin.settings.notechain.isSortFileExplorer) {
+								return original.call(this, e);
+							}
 							let res = original.call(this, e) as FileExplorerTreeItem[];
 							let tfiles = plugin.chain.children[e.path];
 							if (tfiles) {

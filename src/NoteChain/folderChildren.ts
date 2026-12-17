@@ -157,6 +157,9 @@ export class NoteChainFolderChildren {
 
 		let idx = -1;
 		const prev = info.prev;
+		if (!prev && !this.plugin.settings.notechain.isFolderFirst) {
+			return tfiles.length + 1;
+		}
 		let anchor = typeof prev === 'string'
 			? this.plugin.easyapi.file.get_tfile(prev)
 			: null;

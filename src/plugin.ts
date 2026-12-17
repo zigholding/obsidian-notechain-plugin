@@ -66,6 +66,8 @@ export default class NoteChainPlugin extends Plugin {
 	_autoNotechainTries: Map<string, number> | null = null;
 	_folderRefreshTimers: Map<string, number> | null = null;
 	_explorerSortTimer: number | null = null;
+	/** Notes that left a folder; used to close the hole without rewriting the moved chain. */
+	_movedFrom: Map<string, Set<TFile>> | null = null;
 	_startupToken = 0;
 
 	/** Skip chain re-walk (rename link rewrite would scramble explorer order). */
@@ -149,6 +151,16 @@ export default class NoteChainPlugin extends Plugin {
 		}, delayMs);
 	}
 
+	note_moved_from(folder: TFolder, file: TFile) {
+		this._movedFrom = this._movedFrom || new Map();
+		let set = this._movedFrom.get(folder.path);
+		if (!set) {
+			set = new Set();
+			this._movedFrom.set(folder.path, set);
+		}
+		set.add(file);
+	}
+
 	/** Rebuild one folder's chain order after a burst of moves, not on every file. */
 	schedule_folder_chain_refresh(folder: TFolder | null, delayMs = 800) {
 		if (!folder || this._suspendChainOnRename > 0) { return; }
@@ -158,8 +170,15 @@ export default class NoteChainPlugin extends Plugin {
 		const timer = window.setTimeout(() => {
 			this._folderRefreshTimers?.delete(folder.path);
 			if (this._suspendChainOnRename > 0) { return; }
-			this.chain?.refresh_folder(folder, true);
-			void this.explorer?.sort();
+			const moved = this._movedFrom?.get(folder.path);
+			this._movedFrom?.delete(folder.path);
+			void (async () => {
+				if (moved && moved.size > 0) {
+					await this.chain.bridge_moved_away(folder, moved);
+				}
+				this.chain.refresh_folder(folder, true);
+				await this.explorer?.sort();
+			})();
 		}, delayMs);
 		this._folderRefreshTimers.set(folder.path, timer);
 	}

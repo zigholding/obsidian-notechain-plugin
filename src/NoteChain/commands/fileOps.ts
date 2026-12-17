@@ -63,6 +63,16 @@ export const move_file_to_another_folder = (plugin:NoteChainPlugin) => ({
 		const ordered = plugin.chain.sort_tfiles_by_chain(
 			tfiles.filter((f) => f.extension === 'md')
 		).filter((f): f is TFile => f instanceof TFile);
+		const leaving = new Map<TFolder, Set<TFile>>();
+		for (const note of ordered) {
+			if (!note.parent || note.parent === folder) { continue; }
+			let set = leaving.get(note.parent);
+			if (!set) {
+				set = new Set();
+				leaving.set(note.parent, set);
+			}
+			set.add(note);
+		}
 
 		plugin._suspendChainOnRename++;
 		for (const parent of parents) { plugin.quiet_chain_sort(parent.path, 30000); }
@@ -70,6 +80,9 @@ export const move_file_to_another_folder = (plugin:NoteChainPlugin) => ({
 		try {
 			for (const tfile of tfiles) {
 				await plugin.easyapi.file.move(tfile, folder);
+			}
+			for (const [src, set] of leaving) {
+				await plugin.chain.bridge_moved_away(src, set);
 			}
 			const landed = ordered.filter((f) => f.parent === folder);
 			if (landed.length > 1) {

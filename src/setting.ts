@@ -65,16 +65,33 @@ export class NCSettingTab extends SettingTabDisplayShim {
 		setPath(this.plugin.settings as unknown as Record<string, unknown>, key, value);
 		await this.plugin.saveSettings();
 
+		if (key === 'notechain.PrevChain' || key === 'notechain.NextChain') {
+			const raw = typeof value === 'string' ? value.trim() : String(value ?? '');
+			const n = parseInt(raw, 10);
+			const safe = Number.isFinite(n) && n >= 0 ? String(n) : '10';
+			if (key === 'notechain.PrevChain') { nc.PrevChain = safe; }
+			else { nc.NextChain = safe; }
+			await this.plugin.saveSettings();
+		}
+		if (key === 'notechain.field_of_prevnote' || key === 'notechain.field_of_nextnote') {
+			if (!nc.field_of_prevnote.trim()) { nc.field_of_prevnote = 'PrevNote'; }
+			if (!nc.field_of_nextnote.trim()) { nc.field_of_nextnote = 'NextNote'; }
+			this.plugin.chain.prev = nc.field_of_prevnote;
+			this.plugin.chain.next = nc.field_of_nextnote;
+			this.plugin.chain.init_children();
+			await this.plugin.saveSettings();
+			await this.plugin.explorer.sort(0, true);
+		}
 		if (
 			key === 'notechain.isSortFileExplorer' ||
-			key === 'notechain.isFolderFirst' ||
-			key === 'notechain.isdraged'
+			key === 'notechain.isFolderFirst'
 		) {
+			await this.plugin.explorer.sort(0, true);
+		}
+		if (key === 'notechain.isdraged') {
 			await this.plugin.explorer.sort();
 		}
 		if (
-			key === 'notechain.field_of_prevnote' ||
-			key === 'notechain.field_of_nextnote' ||
 			key === 'notechain.field_of_display_text' ||
 			key === 'notechain.field_of_confluence_tab_format'
 		) {

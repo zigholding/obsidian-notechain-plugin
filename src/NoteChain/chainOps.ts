@@ -2,6 +2,7 @@ import {
 	Notice,
 	TAbstractFile,
 	TFile,
+	TFolder,
 	App
 } from 'obsidian';
 import type NoteChainPlugin from '../plugin';
@@ -14,6 +15,40 @@ export class NoteChainChainOps {
 	next!: string;
 	children!: Record<string, TAbstractFile[]>;
 
+
+	/**
+	 * Close the gap left in `folder` after `moved` notes leave.
+	 * Only notes that stayed are rewritten. The moved notes keep their own Prev/Next.
+	 */
+	async bridge_moved_away(this: NoteChain, folder: TFolder, moved: Set<TFile>) {
+		if (!folder || moved.size === 0) { return; }
+		const stayList = folder.children.filter((f): f is TFile =>
+			f instanceof TFile && f.extension === 'md' && !moved.has(f)
+		);
+		const stay = new Set(stayList);
+		for (const note of stayList) {
+			let next = this.get_next_note(note) ?? null;
+			if (!next || !moved.has(next) || stay.has(next)) { continue; }
+			const walked = new Set<TFile>();
+			while (next && moved.has(next) && !stay.has(next) && !walked.has(next)) {
+				walked.add(next);
+				next = this.get_next_note(next) ?? null;
+			}
+			if (next && stay.has(next)) {
+				if (this.get_next_note(note) !== next) {
+					await this.chain_link_prev_next(note, next);
+				}
+			} else {
+				await this.chain_set_next(note, null);
+			}
+		}
+		for (const note of stayList) {
+			const prev = this.get_prev_note(note) ?? null;
+			if (prev && moved.has(prev) && !stay.has(prev)) {
+				await this.chain_set_prev(note, null);
+			}
+		}
+	}
 
 	/** True when frontmatter already has Prev/Next, even if the target is not in this folder yet. */
 	note_has_chain_link(this: NoteChain, note: TFile): boolean {
@@ -145,28 +180,40 @@ export class NoteChainChainOps {
 		const ordered = this.sort_tfiles_by_chain(tfiles)
 			.filter((f): f is TFile => f instanceof TFile);
 
+		const leaving = new Map<TFolder, Set<TFile>>();
 		this.plugin._suspendChainOnRename++;
 		try {
 			for (const tfile of ordered) {
-				if (anchor.parent) {
-					if (same_folder && tfile.parent?.path != anchor.parent?.path) {
-						const dst = anchor.parent.path + "/" + tfile.name;
-						try {
-							await this.app.fileManager.renameFile(tfile, dst);
-						} catch {
-							// rename can fail if destination exists
-						}
+				if (!anchor.parent || !tfile.parent) { continue; }
+				if (same_folder && tfile.parent.path !== anchor.parent.path) {
+					let set = leaving.get(tfile.parent);
+					if (!set) {
+						set = new Set();
+						leaving.set(tfile.parent, set);
 					}
+					set.add(tfile);
+					const dst = anchor.parent.path + "/" + tfile.name;
+					try {
+						await this.app.fileManager.renameFile(tfile, dst);
+					} catch {
+						// rename can fail if destination exists
+					}
+				} else if (tfile.parent === anchor.parent) {
 					await this.chain_pop_node(tfile);
 				}
 			}
+			for (const [folder, set] of leaving) {
+				await this.bridge_moved_away(folder, set);
+			}
 
-			const seq: TFile[] = [anchor, ...ordered];
+			const linked = ordered.filter((f) => !same_folder || f.parent === anchor.parent);
+			const seq: TFile[] = [anchor, ...linked];
 			const anchorNext = this.get_next_note(anchor);
 			if (anchorNext && !seq.includes(anchorNext)) { seq.push(anchorNext); }
 			await this.chain_concat_tfiles(seq);
 		} finally {
 			this.plugin._suspendChainOnRename--;
+			for (const folder of leaving.keys()) { this.refresh_folder(folder, true); }
 			if (anchor.parent) { this.refresh_folder(anchor.parent, true); }
 			void this.plugin.explorer?.sort();
 		}

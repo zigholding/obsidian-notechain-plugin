@@ -125,6 +125,9 @@ const onRenameFile = (plugin: NoteChainPlugin) => {
 				// Cross-folder move. Keep Prev/Next as they are so a moved run stays in order.
 				if (file.parent) { plugin.quiet_chain_sort(file.parent.path, 2500); }
 				if (oldFolder) { plugin.quiet_chain_sort(oldFolder.path, 2500); }
+				if (oldFolder && file instanceof TFile && file.extension === 'md') {
+					plugin.note_moved_from(oldFolder, file);
+				}
 				plugin.schedule_folder_chain_refresh(file.parent, 2000);
 				plugin.schedule_folder_chain_refresh(oldFolder, 2000);
 			}
