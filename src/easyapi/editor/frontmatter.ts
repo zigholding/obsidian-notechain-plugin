@@ -3,6 +3,43 @@ import type { EasyAPI } from '../easyapi';
 import type { EasyEditor } from '../editor';
 import { vaultBasePath } from '../../obsidian-app';
 
+
+// Compare YAML values structurally; metadataCache parses them into new objects.
+function yamlEqual(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a) && Array.isArray(b) && a.length !== b.length) return false;
+    const left = a as Record<string, unknown>;
+    const right = b as Record<string, unknown>;
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length &&
+        keys.every(k => Object.prototype.hasOwnProperty.call(right, k) && yamlEqual(left[k], right[k]));
+}
+
+function topLevelKey(path: string): string {
+    return path.trim().split('.')[0].replace(/\[-?\d+\]$/, '');
+}
+
+function pathValue(data: unknown, path: string): unknown {
+    for (const part of path.trim().split('.')) {
+        const match = part.match(/^(.*?)(\[-?\d+\])?$/);
+        if (!match || !data || typeof data !== 'object') return undefined;
+        data = (data as Record<string, unknown>)[match[1]];
+        if (match[2]) {
+            if (!Array.isArray(data)) return undefined;
+            const index = Number(match[2].slice(1, -1));
+            data = data[index < 0 ? data.length + index : index];
+        }
+    }
+    return data;
+}
+
+function snapshotEqual(actual: Record<string, unknown> | undefined, expected: Record<string, unknown>): boolean {
+    return Object.keys(expected).every(k => yamlEqual(actual?.[k], expected[k]));
+}
+
 export class EasyEditorFrontmatter {
 	app!: App;
 	ea!: EasyAPI;
@@ -23,36 +60,40 @@ export class EasyEditorFrontmatter {
         try {
             if (!tfile) { return false; }
             const meta = this.app.metadataCache.getFileCache(tfile);
-            if (meta?.frontmatter) {
-                for (const k in kv) {
-                    if (!(meta.frontmatter[k] == kv[k])) {
-                        return false;
-                    }
-                }
-                return true;
+            if (!meta) return false;
+            for (const k in kv) {
+                const value = kv[k];
+                // Negative indices insert, and array deletion shifts subsequent
+                // elements. A matching scalar is not proof those operations ran.
+                if (value === '$DELETE' || /\[-\d+\]/.test(k)) return false;
+                const actual = pathValue(meta.frontmatter, k);
+                if (value == null && actual == null && !/\[/.test(k)) continue;
+                if (!yamlEqual(actual, value)) return false;
             }
-            return false;
+            return true;
         } catch {
             return false;
         }
     }
 
     async wait_frontmatter(this: EasyEditor, tfile: TFile, kv: Record<string, unknown>, timeout = 3000): Promise<boolean> {
-        if (this.check_frontmatter(tfile, kv)) return true;
+        return this.wait_frontmatter_condition(tfile, () => this.check_frontmatter(tfile, kv), timeout);
+    }
 
+    async wait_frontmatter_condition(this: EasyEditor, tfile: TFile, check: () => boolean, timeout: number): Promise<boolean> {
+        if (check()) return true;
         return new Promise((resolve) => {
-            const timer = window.setTimeout(() => {
+            const finish = (matched: boolean) => {
+                window.clearTimeout(timer);
                 this.app.metadataCache.offref(off);
-                resolve(false);
-            }, timeout);
-
+                resolve(matched);
+            };
+            const timer = window.setTimeout(() => finish(check()), timeout);
             const off = this.app.metadataCache.on('changed', (file: TFile) => {
-                if (file.path === tfile.path && this.check_frontmatter(tfile, kv)) {
-                    window.clearTimeout(timer);
-                    this.app.metadataCache.offref(off);
-                    resolve(true);
-                }
+                if (file.path === tfile.path && check()) finish(true);
             });
+            // Cache may have updated between the initial check and subscription.
+            if (check()) finish(true);
         });
     }
 
@@ -82,19 +123,26 @@ export class EasyEditorFrontmatter {
         }
 
         if (this.check_frontmatter(tfile, kv)) return true;
+        if (nretry <= 0) return false;
 
-        for (let attempt = 0; attempt < nretry; attempt++) {
-            await this.app.fileManager.processFrontMatter(tfile, (fm: Record<string, unknown>) => {
-                for (const k in kv) {
-                    this.set_obj_value(fm, k, kv[k]);
-                }
-            });
+        const expected: Record<string, unknown> = Object.create(null);
+        await this.app.fileManager.processFrontMatter(tfile, (fm: Record<string, unknown>) => {
+            for (const k in kv) this.set_obj_value(fm, k, kv[k]);
+            // Capture the actual result of the write, including array append,
+            // insertion and deletion semantics. Do not apply mutations again.
+            for (const k in kv) {
+                const key = topLevelKey(k);
+                expected[key] = Object.prototype.hasOwnProperty.call(fm, key) ? fm[key] : undefined;
+            }
+        });
 
-            const ok = await this.wait_frontmatter(tfile, kv, 1000);
-            if (ok) return true;
-        }
-
-        return false;
+        const check = () => {
+            const meta = this.app.metadataCache.getFileCache(tfile);
+            return !!meta && snapshotEqual(meta.frontmatter, expected);
+        };
+        // Most writes publish a cache event promptly. Bound confirmation time
+        // even when the historical default permits ten write retries.
+        return this.wait_frontmatter_condition(tfile, check, Math.min(nretry * 1000, 3000));
     }
 
     get_frontmatter(this: EasyEditor, tfile: TAbstractFile|string, key: string, default_value: unknown = null): unknown {
