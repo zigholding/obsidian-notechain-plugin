@@ -570,7 +570,7 @@ export class NoteChainNavigation {
 	}
 
 	get_first_note(this: NoteChain, tfile = this.current_note) {
-		let notes = this.get_chain(tfile, -1, 0, false);
+		let notes = this.get_chain(tfile, -1, 0, true);
 		if (notes.length > 0) {
 			return notes[0];
 		} else {
@@ -579,7 +579,7 @@ export class NoteChainNavigation {
 	}
 
 	get_last_note(this: NoteChain, tfile = this.current_note) {
-		let notes = this.get_chain(tfile, 0, -1, false);
+		let notes = this.get_chain(tfile, 0, -1, true);
 		if (notes.length > 0) {
 			return notes[notes.length - 1];
 		} else {

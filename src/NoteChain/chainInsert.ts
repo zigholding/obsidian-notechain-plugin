@@ -22,24 +22,5 @@ export async function moveSelectedNotesAsNext(
 	const anchor = await plugin.chain.sugguster_note(notes);
 	if (!anchor) { return false; }
 
-	for (let tfile of tfiles) {
-		if (tfile.parent && anchor.parent && tfile.parent.path != anchor.parent.path) {
-			const dst = anchor.parent.path + '/' + tfile.name;
-			await plugin.app.fileManager.renameFile(tfile, dst);
-		}
-		await plugin.chain.chain_pop_node(tfile);
-	}
-	tfiles.unshift(anchor);
-	const anchor_next = plugin.chain.get_next_note(anchor);
-	if (anchor_next) { tfiles.push(anchor_next); }
-	await plugin.chain.chain_concat_tfiles(tfiles);
-
-	if (opts?.alignConfluenceTab) {
-		for (let dst of tfiles.slice(1, tfiles.length - 1)) {
-			await plugin.editor.set_frontmatter_align_file(
-				anchor, dst, plugin.settings.notechain.field_of_confluence_tab_format
-			);
-		}
-	}
-	return true;
+	return plugin.chain.chain_set_next_files(tfiles, anchor, true, opts?.alignConfluenceTab ?? false);
 }

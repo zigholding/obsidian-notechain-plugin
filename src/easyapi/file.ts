@@ -78,7 +78,7 @@ export class File {
 				return null;
 			}
 			if (path instanceof TFile) {
-				return path;
+				return only_first ? path : [path];
 			}
 			let link = path.replace(/^!?\[\[/, '').replace(/\]\]\s*$/, '');
 			const pipe = link.indexOf('|');
@@ -107,13 +107,13 @@ export class File {
 			const hasDir = normalized.includes('/');
 
 			const byExactPath = this.app.vault.getFileByPath(normalized);
-			if (byExactPath) {
-				return byExactPath;
+			if (byExactPath && (only_first || hasDir)) {
+				return only_first ? byExactPath : [byExactPath];
 			}
 			if (!/\.[A-Za-z0-9]+$/.test(normalized)) {
 				const withMd = this.app.vault.getFileByPath(normalized + '.md');
-				if (withMd) {
-					return withMd;
+				if (withMd && (only_first || hasDir)) {
+					return only_first ? withMd : [withMd];
 				}
 			}
 
@@ -136,7 +136,7 @@ export class File {
 			const base = normalized;
 			const tfiles = filesNamedLike(this.app, base);
 			if (!tfiles || tfiles.length === 0) {
-				return dest ?? null;
+				return dest ? (only_first ? dest : [dest]) : null;
 			}
 
 			let ctfiles = tfiles.filter((x: TFile) => x.name == base || x.name == base + '.md' || x.basename == base)
@@ -155,7 +155,7 @@ export class File {
 					return tfiles
 				}
 			}
-			return dest ?? null;
+			return dest ? (only_first ? dest : [dest]) : null;
 		} catch {
 			return null
 		}
@@ -318,7 +318,7 @@ export class File {
 
 	get_link_of_file(tfile: TFile) {
 		if (!tfile) { return null }
-		let tfiles = this.get_tfile(tfile.name, false);
+		const tfiles = this.get_tfile(tfile.name, false);
 		if (tfiles && tfiles.length > 1) {
 			if (tfile.extension == 'md') {
 				return `[[${tfile.path.slice(0, tfile.path.length - tfile.extension.length - 1)}]]`;
@@ -752,18 +752,17 @@ function lookupFileNameContainingHash(app: App, link: string, only_first: boolea
 		return null;
 	}
 	const normalized = link.replace(/\\/g, '/');
+	const hasDir = normalized.includes('/');
 	const byExactPath = app.vault.getFileByPath(normalized);
-	if (byExactPath) {
-		return byExactPath;
+	if (byExactPath && (only_first || hasDir)) {
+		return only_first ? byExactPath : [byExactPath];
 	}
 	if (!/\.[A-Za-z0-9]+$/.test(normalized)) {
 		const withMd = app.vault.getFileByPath(normalized + '.md');
-		if (withMd) {
-			return withMd;
+		if (withMd && (only_first || hasDir)) {
+			return only_first ? withMd : [withMd];
 		}
 	}
-
-	const hasDir = normalized.includes('/');
 	const base = hasDir ? normalized.slice(normalized.lastIndexOf('/') + 1) : normalized;
 	const matches = (filesNamedLike(app, normalized) ?? []).filter((x) => {
 		const nameHit = x.name == base || x.name == base + '.md' || x.basename == base;
@@ -797,5 +796,7 @@ function filePathCoversLink(filePath: string, requested: string): boolean {
 function filesNamedLike(app: App, link: string): TFile[] | undefined {
 	const lookup = uniqueFileLookup(app);
 	const base = link.includes('/') ? link.slice(link.lastIndexOf('/') + 1) : link;
-	return lookup?.get(base.toLowerCase()) ?? lookup?.get(base.toLowerCase() + '.md');
+	const matches = lookup?.get(base.toLowerCase()) ?? lookup?.get(base.toLowerCase() + '.md');
+	if (matches) { return matches; }
+	return app.vault.getFiles().filter(file => file.name.toLowerCase() === base.toLowerCase() || file.basename.toLowerCase() === base.toLowerCase());
 }
