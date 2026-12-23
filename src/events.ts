@@ -56,7 +56,7 @@ const onDeleteFile = (plugin: NoteChainPlugin) => {
 		'delete',
 		async (file: TAbstractFile) => {
 			if (file instanceof TFile) {
-				await plugin.chain.chain_pop_node(file);
+				await plugin.chain.chain_pop_node(file, true);
 			}
 			if (file.parent) {
 				plugin.chain.refresh_folder(file.parent);

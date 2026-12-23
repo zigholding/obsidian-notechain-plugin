@@ -166,61 +166,58 @@ export class NoteChainChainOps {
 	}
 
 	// 将 tfiles 移动为 anchor 的后置笔记
-	async chain_set_next_files(this: NoteChain, tfiles: Array<TFile>, anchor: TFile | null, same_folder = true) {
-
-		if (!tfiles) { return; }
-
-		tfiles = tfiles.filter(x => x?.extension == 'md');
-		if (tfiles.length == 0) { return; }
-
-		if (!anchor) { return };
-
-		if (tfiles.contains(anchor)) { return; }
-
-		const ordered = this.sort_tfiles_by_chain(tfiles)
-			.filter((f): f is TFile => f instanceof TFile);
-
+	async chain_set_next_files(this: NoteChain, tfiles: Array<TFile>, anchor: TFile | null, same_folder = true, align = true) {
+		if (!anchor || !tfiles?.length || tfiles.includes(anchor)) { return false; }
+		const ordered = [...new Set(this.sort_tfiles_by_chain(tfiles)
+			.filter((f): f is TFile => f instanceof TFile && f.extension === 'md'))];
 		const leaving = new Map<TFolder, Set<TFile>>();
+		const linked: TFile[] = [];
 		this.plugin._suspendChainOnRename++;
 		try {
 			for (const tfile of ordered) {
 				if (!anchor.parent || !tfile.parent) { continue; }
 				if (same_folder && tfile.parent.path !== anchor.parent.path) {
-					let set = leaving.get(tfile.parent);
-					if (!set) {
-						set = new Set();
-						leaving.set(tfile.parent, set);
-					}
-					set.add(tfile);
-					const dst = anchor.parent.path + "/" + tfile.name;
+					const oldFolder = tfile.parent;
+					const dst = anchor.parent.path === '/' ? tfile.name : anchor.parent.path + '/' + tfile.name;
 					try {
 						await this.app.fileManager.renameFile(tfile, dst);
 					} catch {
-						// rename can fail if destination exists
+						new Notice('Note Chain: could not move ' + tfile.name);
+						continue;
 					}
-				} else if (tfile.parent === anchor.parent) {
-					await this.chain_pop_node(tfile);
+					let set = leaving.get(oldFolder);
+					if (!set) {
+						set = new Set();
+						leaving.set(oldFolder, set);
+					}
+					set.add(tfile);
 				}
+				linked.push(tfile);
 			}
 			for (const [folder, set] of leaving) {
 				await this.bridge_moved_away(folder, set);
 			}
-
-			const linked = ordered.filter((f) => !same_folder || f.parent === anchor.parent);
-			const seq: TFile[] = [anchor, ...linked];
+			if (linked.length === 0) { return false; }
+			for (const tfile of linked) {
+				await this.chain_pop_node(tfile);
+			}
 			const anchorNext = this.get_next_note(anchor);
+			const seq: TFile[] = [anchor, ...linked];
 			if (anchorNext && !seq.includes(anchorNext)) { seq.push(anchorNext); }
 			await this.chain_concat_tfiles(seq);
+			if (align) {
+				for (const dst of linked) {
+					await this.plugin.editor.set_frontmatter_align_file(
+						anchor, dst, this.plugin.settings.notechain.field_of_confluence_tab_format
+					);
+				}
+			}
+			return true;
 		} finally {
 			this.plugin._suspendChainOnRename--;
 			for (const folder of leaving.keys()) { this.refresh_folder(folder, true); }
 			if (anchor.parent) { this.refresh_folder(anchor.parent, true); }
 			void this.plugin.explorer?.sort();
-		}
-		for (const dst of ordered) {
-			await this.plugin.editor.set_frontmatter_align_file(
-				anchor, dst, this.plugin.settings.notechain.field_of_confluence_tab_format
-			)
 		}
 	}
 
@@ -253,7 +250,8 @@ export class NoteChainChainOps {
 	}
 
 	async chain_concat_tfiles(this: NoteChain, tfiles: Array<TFile | null | undefined>) {
-		const files = tfiles.filter((f): f is TFile => f instanceof TFile);
+		const files = [...new Set(tfiles.filter((f): f is TFile => f instanceof TFile))];
+		if (files.length === 0) { return; }
 		// 清除自闭环
 		let prev = this.get_prev_note(files[0]);
 		if (prev && files.contains(prev)) {
@@ -276,51 +274,47 @@ export class NoteChainChainOps {
 		}
 	}
 
-	async chain_pop_node(this: NoteChain, tfile: TFile) {
-		let notes = this.get_neighbors(tfile);
-		if (!notes[0] || !notes[1]) { return; }
-		await this.chain_link_prev_next(notes[0], notes[1]);
+	async chain_pop_node(this: NoteChain, tfile: TFile, deleted = false) {
+		const [oldPrev, oldNext] = this.get_neighbors(tfile);
+		// Do not rewrite a neighbour that no longer points back (e.g. after a batch move).
+		const prev = oldPrev && oldPrev !== tfile && (deleted || this.get_next_note(oldPrev) === tfile) ? oldPrev : null;
+		const next = oldNext && oldNext !== tfile && (deleted || this.get_prev_note(oldNext) === tfile) ? oldNext : null;
+		if (prev && next && prev !== next) {
+			await this.chain_link_prev_next(prev, next);
+		} else {
+			if (prev) { await this.chain_set_next(prev, null); }
+			if (next) { await this.chain_set_prev(next, null); }
+		}
+		if (!deleted) {
+			await this.chain_set_prev(tfile, null);
+			await this.chain_set_next(tfile, null);
+		}
 	}
 
 	async chain_insert_node_as_head(this: NoteChain, tfile: TFile, anchor: TFile) {
-		let head = this.get_first_note(anchor);
-		if (!head) { return; }
-		await this.chain_link_prev_next(tfile, head);
+		const head = this.get_first_note(anchor);
+		if (!head || head === tfile) { return; }
+		await this.chain_insert_node_before(tfile, head);
 	}
 
 	async chain_insert_node_as_tail(this: NoteChain, tfile: TFile, anchor: TFile) {
-		let tail = this.get_last_note(anchor);
-		if (!tail) { return; }
-		await this.chain_link_prev_next(tail, tfile);
+		const tail = this.get_last_note(anchor);
+		if (!tail || tail === tfile) { return; }
+		await this.chain_insert_node_after(tfile, tail);
 	}
 
 	async chain_insert_node_after(this: NoteChain, tfile: TFile, anchor: TFile) {
-		let anchor_next = this.get_next_note(anchor);
-		if (anchor_next == tfile) { return; }
-
-		let tfile_neighbor = this.get_neighbors(tfile);
-		if (tfile_neighbor[1] == anchor) {
-			await this.chain_concat_tfiles(
-				[tfile_neighbor[0], anchor, tfile, anchor_next]
-			);
-		} else {
-			await this.chain_pop_node(tfile);
-			await this.chain_concat_tfiles([anchor, tfile, anchor_next]);
-		}
+		if (tfile === anchor || this.get_next_note(anchor) === tfile) { return; }
+		await this.chain_pop_node(tfile);
+		const next = this.get_next_note(anchor);
+		await this.chain_concat_tfiles([anchor, tfile, next]);
 	}
 
 	async chain_insert_node_before(this: NoteChain, tfile: TFile, anchor: TFile) {
-		let anchor_prev = this.get_prev_note(anchor);
-		if (anchor_prev == tfile) { return; }
-		let tfile_neighbor = this.get_neighbors(tfile);
-		if (tfile_neighbor[0] == anchor) {
-			await this.chain_concat_tfiles(
-				[anchor_prev, tfile, anchor, tfile_neighbor[1]]
-			);
-		} else {
-			await this.chain_pop_node(tfile);
-			await this.chain_concat_tfiles([anchor_prev, tfile, anchor]);
-		}
+		if (tfile === anchor || this.get_prev_note(anchor) === tfile) { return; }
+		await this.chain_pop_node(tfile);
+		const prev = this.get_prev_note(anchor);
+		await this.chain_concat_tfiles([prev, tfile, anchor]);
 	}
 
 	async chain_insert_folder_after(this: NoteChain, tfile: TFile, anchor: TFile) {
