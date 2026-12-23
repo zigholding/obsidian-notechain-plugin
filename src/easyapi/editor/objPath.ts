@@ -27,7 +27,8 @@ export class EasyEditorObjPath {
                     if (arr.length == 0) { return }
                     // 规范化索引
                     let idx = ((i % arr.length) + arr.length) % arr.length;
-                            curr = arr[idx] as Record<string, unknown>
+                    if (!isRecord(arr[idx])) { return }
+                    curr = arr[idx] as Record<string, unknown>
                 } else {
                     if (!(k in curr)) { // 键不存在
                         curr[k] = [{}]
@@ -39,7 +40,10 @@ export class EasyEditorObjPath {
                             if (i < 0) {
                                 arr.splice(-i - 1, 0, tmp)
                             } else if (i < arr.length) {
-                                arr[i] = tmp
+                                // Keep sibling fields when updating an existing object.
+                                const existing = arr[i];
+                                if (isRecord(existing)) tmp = existing;
+                                else arr[i] = tmp
                             } else {
                                 arr.push(tmp)
                             }
@@ -61,7 +65,7 @@ export class EasyEditorObjPath {
                         curr[k] = {}
                         curr = curr[k] as Record<string, unknown>
                     } else {
-                        if (typeof (curr[k]) != 'object') {
+                        if (!isRecord(curr[k]) && !Array.isArray(curr[k])) {
                             curr[k] = {}
                             curr = curr[k] as Record<string, unknown>
                         } else {
