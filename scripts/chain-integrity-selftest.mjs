@@ -131,5 +131,33 @@ for (const [op,i,j,expected] of [
 	assert.deepEqual(f.get_tfile('Folder/A.md',false),[nested]);
 	assert.equal(f.get_link_of_file(nested),'[[Folder/A]]');
 	assert.equal(f.get_tfile(f.get_link_of_file(nested)),nested);
+	app.lookup = undefined;
+	app.metadataCache.getFirstLinkpathDest = () => null;
+	let vaultScans = 0;
+	app.vault.getFiles = () => { vaultScans++; return files; };
+	const listeners = new Map();
+	app.vault.on = (event, callback) => { listeners.set(event, callback); };
+	f.registerNameLookup({ registerEvent() {}, register() {} });
+	assert.deepEqual(f.get_tfile('A.md', false), [root, nested]);
+	assert.equal(f.get_tfile('missing'), null);
+	assert.equal(f.get_tfile('missing#heading'), null);
+	assert.equal(f.get_link_of_file(nested), '[[Folder/A]]');
+	assert.equal(vaultScans, 1);
+	const newFile = new TFile('Other/A.md');
+	files.push(newFile);
+	listeners.get('create')();
+	assert.deepEqual(f.get_tfile('A.md', false), [root, nested, newFile]);
+	assert.equal(vaultScans, 2);
+	Object.assign(newFile, { path: 'Other/B.md', name: 'B.md', basename: 'B' });
+	listeners.get('rename')();
+	assert.deepEqual(f.get_tfile('A.md', false), [root, nested]);
+	assert.deepEqual(f.get_tfile('B.md', false), [newFile]);
+	files.pop();
+	listeners.get('delete')();
+	assert.equal(f.get_tfile('B.md', false), null);
+	for (let i = 0; i < 8500; i++) {
+		assert.equal(f.get_tfile(`Folder${i}/Folder${i}.md`), null);
+	}
+	assert.equal(vaultScans, 4);
 }
 console.log('PASS: chain moves, single-note endpoints, deletion, cross-folder conflict/success and duplicate names');

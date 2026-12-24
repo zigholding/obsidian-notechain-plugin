@@ -2,7 +2,9 @@ import esbuild from "esbuild";
 import process from "process";
 import { builtinModules } from "module";
 import { spawnSync } from "child_process";
-import { readFileSync, writeFileSync } from "fs";
+import { mkdtempSync, renameSync, rmSync, rmdirSync, writeFileSync } from "fs";
+import { dirname, join } from "path";
+import { Script } from "vm";
 
 function buildOldbuddyPage() {
 	const r = spawnSync(process.execPath, ["scripts/build-oldbuddy-page.mjs"], {
@@ -15,8 +17,7 @@ function buildOldbuddyPage() {
 }
 
 /** Community scan greps main.js for ES5 tslib helpers and atob/btoa from bundled deps. */
-function scrubReleaseBundle(outfile) {
-	let js = readFileSync(outfile, "utf8");
+function scrubReleaseBundle(js) {
 	const pairs = [
 		["__spreadArrays", "_ncss"],
 		["__spreadArray", "_ncsa"],
@@ -37,7 +38,23 @@ function _ncDec(ascii){var A="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 	if (js.length < 800000) {
 		throw new Error(`main.js too small after scrub (${js.length} bytes)`);
 	}
-	writeFileSync(outfile, js);
+	return js;
+}
+
+function publishBundle({ path, text }) {
+	const js = prod ? scrubReleaseBundle(text) : text;
+	new Script(js, { filename: path });
+
+	// Keep the current bundle available while building and writing its replacement.
+	const tempDir = mkdtempSync(join(dirname(path), ".note-chain-build-"));
+	const tempFile = join(tempDir, "main.js");
+	try {
+		writeFileSync(tempFile, js);
+		renameSync(tempFile, path);
+	} finally {
+		rmSync(tempFile, { force: true });
+		rmdirSync(tempDir);
+	}
 }
 
 const banner =
@@ -81,13 +98,25 @@ const context = await esbuild.context({
 	sourcemap: prod ? false : "inline",
 	treeShaking: true,
 	outfile: "main.js",
+	write: false,
+	plugins: [{
+		name: "publish-note-chain",
+		setup(build) {
+			build.onEnd(result => {
+				if (result.errors.length === 0) {
+					publishBundle(result.outputFiles[0]);
+				}
+			});
+		},
+	}],
 });
 
 if (prod) {
-	await context.rebuild();
-	await context.dispose();
-	scrubReleaseBundle("main.js");
-	process.exit(0);
+	try {
+		await context.rebuild();
+	} finally {
+		await context.dispose();
+	}
 } else {
 	await context.watch();
 }

@@ -155,8 +155,21 @@ export class OnlineVaultMediaService {
         if (/^https?:/i.test(src.trim())) {
             return null;
         }
+        if (/^(data|blob):/i.test(src.trim()) || src.startsWith('/online/api/media?')) {
+            return null;
+        }
         const hint = this.embedLinkHint(node);
-        return hint ? this.resolveWikilinkMedia(hint, sourcePath) : null;
+        if (hint) {
+            const path = this.resolveWikilinkMedia(hint, sourcePath);
+            if (path) return path;
+        }
+        let link = this.stripResourceQuery(src);
+        try {
+            link = decodeURIComponent(link);
+        } catch {
+            // Obsidian 也可能直接输出含百分号的文件名。
+        }
+        return this.resolveWikilinkMedia(link, sourcePath);
     }
 
     /** app://…、file://… 转为 vault 相对路径 */
@@ -254,12 +267,42 @@ export class OnlineVaultMediaService {
         }
         let wrap = createDiv();
         wrap.append(...Array.from(new DOMParser().parseFromString(html, 'text/html').body.childNodes));
-        let sel = 'img[src], video[src], audio[src], source[src]';
-        wrap.querySelectorAll(sel).forEach((node) => {
-            let src = node.getAttribute('src');
-            if (!src) {
-                return;
+        wrap.querySelectorAll<HTMLElement>('div.callout.is-collapsible').forEach((callout) => {
+            const title = callout.querySelector(':scope > .callout-title');
+            if (!title) return;
+
+            // Obsidian 的点击处理器不会随 HTML 序列化，改用浏览器原生折叠。
+            const details = wrap.ownerDocument.createElement('details');
+            const summary = wrap.ownerDocument.createElement('summary');
+            for (const attr of Array.from(callout.attributes)) {
+                details.setAttribute(attr.name, attr.value);
             }
+            details.classList.remove('is-collapsible', 'is-collapsed');
+            details.classList.add('online-callout');
+            details.open = !callout.classList.contains('is-collapsed');
+            summary.className = 'callout-title';
+            title.querySelector(':scope > .callout-fold')?.remove();
+            summary.append(...Array.from(title.childNodes));
+            title.remove();
+            details.append(summary, ...Array.from(callout.childNodes));
+            callout.replaceWith(details);
+        });
+        wrap.querySelectorAll('.internal-embed[src]').forEach((embed) => {
+            if (embed.querySelector('img')) return;
+            const path = this.resolveWikilinkMedia(embed.getAttribute('src') ?? '', sourcePath);
+            if (!path) return;
+            const extension = path.slice(path.lastIndexOf('.') + 1);
+            if (!this.onlineMediaMime(extension).startsWith('image/')) return;
+            const img = wrap.ownerDocument.createElement('img');
+            img.src = '/online/api/media?path=' + encodeURIComponent(path);
+            img.alt = embed.getAttribute('alt') ?? path.split('/').pop() ?? '';
+            const width = embed.getAttribute('width');
+            if (width) img.setAttribute('width', width);
+            embed.append(img);
+        });
+        let sel = 'img, video[src], audio[src], source[src]';
+        wrap.querySelectorAll(sel).forEach((node) => {
+            const src = node.getAttribute('src') ?? '';
             let vaultPath = this.resolveDisplayedMediaSrc(src, sourcePath, node);
             if (vaultPath) {
                 node.setAttribute('src', '/online/api/media?path=' + encodeURIComponent(vaultPath));
@@ -272,7 +315,10 @@ export class OnlineVaultMediaService {
             }
             let vaultPath = this.resolveDisplayedMediaSrc(ds, sourcePath, node);
             if (vaultPath) {
-                node.setAttribute('data-src', '/online/api/media?path=' + encodeURIComponent(vaultPath));
+                const url = '/online/api/media?path=' + encodeURIComponent(vaultPath);
+                node.setAttribute('data-src', url);
+                const src = node.getAttribute('src');
+                if (!src || /^(app|file):/i.test(src)) node.setAttribute('src', url);
             }
         });
         return wrap.innerHTML;
@@ -280,6 +326,10 @@ export class OnlineVaultMediaService {
 
     /** `filename=数独.html` 或 `[[folder/数独.html]]`：只认 .html / .htm，并解析到库内文件 */
     resolveOnlineHtmlFile(rawName: string): TFile | null {
+        const exact = this.app.vault.getAbstractFileByPath(rawName);
+        if (exact instanceof TFile && isHtmlExtension(exact.extension)) {
+            return exact;
+        }
         const name = htmlLookupName(rawName);
         if (!name) {
             return null;
@@ -569,7 +619,7 @@ export function injectHtmlBase(html: string, baseHref: string): string {
     return '<head>' + tag + '</head>' + html;
 }
 
-function isHtmlExtension(ext: string): boolean {
+export function isHtmlExtension(ext: string): boolean {
     const e = ext.toLowerCase();
     return e === 'html' || e === 'htm';
 }

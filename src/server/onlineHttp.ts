@@ -1,7 +1,7 @@
 import { App, TFile } from 'obsidian';
 import { readHttpBody } from './httpUtil';
 import { ONLINE_PAGE_HTML } from './onlinePageHtml';
-import { injectHtmlBase, OnlineVaultMediaService, queryString } from './onlineVaultMedia';
+import { injectHtmlBase, isHtmlExtension, OnlineVaultMediaService, queryString } from './onlineVaultMedia';
 import { OnlineMarkdownRenderService } from './onlineMarkdownRender';
 import type { HttpReq, HttpRes, ParsedReqUrl } from '../http-types';
 import { parseJsonRecord } from '../http-types';
@@ -105,24 +105,34 @@ export class OnlineHttpHandlers {
 
     async handleOnlineSearch(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {
         try {
-            let qRaw = parsedUrl.query && (parsedUrl.query.q as string | undefined);
-            let term = (qRaw || '').trim().toLowerCase();
-            if (!term) {
+            const term = queryString(parsedUrl, 'q').trim().toLowerCase();
+            if (!term && queryString(parsedUrl, 'recent') !== '1') {
                 res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ results: [] }));
                 return;
             }
-            let files = this.app.vault.getMarkdownFiles();
-            let hits: { path: string; basename: string }[] = [];
-            for (let f of files) {
-                let pathLower = f.path.toLowerCase();
-                let baseLower = f.basename.toLowerCase();
-                if (pathLower.includes(term) || baseLower.includes(term)) {
-                    hits.push({ path: f.path, basename: f.basename });
+            const files = term ? this.app.vault.getFiles() : this.app.vault.getMarkdownFiles();
+            let hits: { path: string; basename: string; html?: true }[] = [];
+            for (const file of files) {
+                const html = isHtmlExtension(file.extension);
+                if (file.extension !== 'md' && !html) continue;
+                if (!term || file.path.toLowerCase().includes(term)) {
+                    hits.push({ path: file.path, basename: file.basename, ...(html ? { html: true } : {}) });
                 }
             }
-            hits.sort((a, b) => a.path.localeCompare(b.path));
-            let limit = 100;
+            if (term) {
+                const rank = (item: { basename: string; path: string }) => {
+                    const base = item.basename.toLowerCase();
+                    if (base === term || item.path.split('/').pop()?.toLowerCase() === term) return 0;
+                    if (base.startsWith(term)) return 1;
+                    return base.includes(term) ? 2 : 3;
+                };
+                hits.sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+            } else {
+                const modified = new Map(files.map(file => [file.path, file.stat.mtime]));
+                hits.sort((a, b) => (modified.get(b.path) ?? 0) - (modified.get(a.path) ?? 0) || a.path.localeCompare(b.path));
+            }
+            let limit = term ? 100 : 30;
             if (hits.length > limit) {
                 hits = hits.slice(0, limit);
             }

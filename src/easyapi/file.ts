@@ -1,7 +1,7 @@
 
 
 
-import { App, TFile, TFolder, TAbstractFile, Notice } from 'obsidian';
+import { App, TFile, TFolder, TAbstractFile, Notice, type Plugin } from 'obsidian';
 import { CardNavigatorOptions, type CardItem } from './gui/inputCardSuggester'
 
 import { EasyAPI } from 'src/easyapi/easyapi'
@@ -11,10 +11,40 @@ import { getBacklinksForFile, obsidianApp, uniqueFileLookup, vaultAllFolders, va
 export class File {
 	app: App;
 	ea: EasyAPI;
+	private nameLookup?: Map<string, TFile[]>;
+	private cacheNameLookup = false;
 
 	constructor(app: App, ea: EasyAPI) {
 		this.app = app;
 		this.ea = ea;
+	}
+
+	registerNameLookup(plugin: Plugin) {
+		this.cacheNameLookup = true;
+		const invalidate = () => { this.nameLookup = undefined; };
+		plugin.registerEvent(this.app.vault.on('create', invalidate));
+		plugin.registerEvent(this.app.vault.on('delete', invalidate));
+		plugin.registerEvent(this.app.vault.on('rename', invalidate));
+		plugin.register(() => {
+			this.cacheNameLookup = false;
+			invalidate();
+		});
+	}
+
+	private getNameLookup(): Map<string, TFile[]> {
+		if (this.nameLookup) { return this.nameLookup; }
+		const lookup = new Map<string, TFile[]>();
+		for (const file of this.app.vault.getFiles()) {
+			const name = file.name.toLowerCase();
+			const basename = file.basename.toLowerCase();
+			for (const key of name === basename ? [name] : [name, basename]) {
+				const files = lookup.get(key) ?? [];
+				files.push(file);
+				lookup.set(key, files);
+			}
+		}
+		this.nameLookup = lookup;
+		return lookup;
 	}
 
 	get ROOT(){
@@ -90,7 +120,8 @@ export class File {
 				return null;
 			}
 
-			const namedWithHash = lookupFileNameContainingHash(this.app, link, only_first);
+			const fallback = this.cacheNameLookup ? () => this.getNameLookup() : undefined;
+			const namedWithHash = lookupFileNameContainingHash(this.app, link, only_first, fallback);
 			if (namedWithHash) {
 				return namedWithHash;
 			}
@@ -122,7 +153,7 @@ export class File {
 				if (dest && filePathCoversLink(dest.path, normalized)) {
 					return only_first ? dest : [dest];
 				}
-				const pathMatches = (filesNamedLike(this.app, normalized) ?? [])
+				const pathMatches = (filesNamedLike(this.app, normalized, fallback) ?? [])
 					.filter((x) => filePathCoversLink(x.path, normalized));
 				if (pathMatches.length > 0) {
 					return only_first ? pathMatches[0] : pathMatches;
@@ -134,7 +165,7 @@ export class File {
 			}
 
 			const base = normalized;
-			const tfiles = filesNamedLike(this.app, base);
+			const tfiles = filesNamedLike(this.app, base, fallback);
 			if (!tfiles || tfiles.length === 0) {
 				return dest ? (only_first ? dest : [dest]) : null;
 			}
@@ -747,7 +778,7 @@ export class File {
 }
 
 /** 文件名本身含 `#` 时按完整名字找。找不到则返回 null，由调用方再按 `笔记#标题` 截断。 */
-function lookupFileNameContainingHash(app: App, link: string, only_first: boolean): TFile | TFile[] | null {
+function lookupFileNameContainingHash(app: App, link: string, only_first: boolean, fallback?: () => Map<string, TFile[]>): TFile | TFile[] | null {
 	if (!link.includes('#')) {
 		return null;
 	}
@@ -764,7 +795,7 @@ function lookupFileNameContainingHash(app: App, link: string, only_first: boolea
 		}
 	}
 	const base = hasDir ? normalized.slice(normalized.lastIndexOf('/') + 1) : normalized;
-	const matches = (filesNamedLike(app, normalized) ?? []).filter((x) => {
+	const matches = (filesNamedLike(app, normalized, fallback) ?? []).filter((x) => {
 		const nameHit = x.name == base || x.name == base + '.md' || x.basename == base;
 		if (!nameHit) {
 			return false;
@@ -793,10 +824,12 @@ function filePathCoversLink(filePath: string, requested: string): boolean {
 	return path.endsWith('/' + link) || noExt.endsWith('/' + link);
 }
 
-function filesNamedLike(app: App, link: string): TFile[] | undefined {
+function filesNamedLike(app: App, link: string, fallback?: () => Map<string, TFile[]>): TFile[] | undefined {
 	const lookup = uniqueFileLookup(app);
 	const base = link.includes('/') ? link.slice(link.lastIndexOf('/') + 1) : link;
 	const matches = lookup?.get(base.toLowerCase()) ?? lookup?.get(base.toLowerCase() + '.md');
 	if (matches) { return matches; }
-	return app.vault.getFiles().filter(file => file.name.toLowerCase() === base.toLowerCase() || file.basename.toLowerCase() === base.toLowerCase());
+	const key = base.toLowerCase();
+	if (fallback) { return fallback().get(key); }
+	return app.vault.getFiles().filter(file => file.name.toLowerCase() === key || file.basename.toLowerCase() === key);
 }

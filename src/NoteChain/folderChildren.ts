@@ -76,15 +76,11 @@ export class NoteChainFolderChildren {
 
 	init_children(this: NoteChain) {
 		const next: Record<string, TAbstractFile[]> = {};
-		for (let f of this.plugin.easyapi.file.get_all_folders()) {
-			let tfiles = f.children.slice();
-			if (this.plugin.explorer?.file_explorer) {
-				tfiles = this.sort_tfiles(
-					tfiles,
-					this.plugin.explorer.file_explorer.sortOrder
-				);
-			}
-			next[f.path] = this.sort_tfiles_by_chain(tfiles);
+		const explorer = this.plugin.explorer?.file_explorer;
+		for (const folder of this.plugin.easyapi.file.get_all_folders()) {
+			const children = folder.children.slice();
+			const sorted = explorer ? this.sort_tfiles(children, explorer.sortOrder) : children;
+			next[folder.path] = this.sort_tfiles_by_chain(sorted);
 		}
 		this.children = next;
 	}
@@ -242,10 +238,11 @@ export class NoteChainFolderChildren {
 			}
 		}
 		const orderSrc = baseOrder ?? tfiles;
-		const indexOfInBase = (f: TAbstractFile) => {
-			const idx = orderSrc.indexOf(f);
-			return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
-		};
+		const baseIndices = new Map<TAbstractFile, number>();
+		orderSrc.forEach((file, index) => {
+			if (!baseIndices.has(file)) { baseIndices.set(file, index); }
+		});
+		const indexOfInBase = (f: TAbstractFile) => baseIndices.get(f) ?? Number.MAX_SAFE_INTEGER;
 
 		const notes = tfiles.filter((f): f is TFile => f instanceof TFile)
 			.slice()
@@ -274,16 +271,15 @@ export class NoteChainFolderChildren {
 				segments.push(segment);
 			}
 		}
-		segments.sort((a, b) => {
-			const ia = Math.min(...a.map(indexOfInBase));
-			const ib = Math.min(...b.map(indexOfInBase));
-			if (ia !== ib) { return ia - ib; }
-			return (a[0]?.name ?? '').localeCompare(b[0]?.name ?? '');
-		});
+		const ctfiles = segments
+			.map(files => ({
+				files,
+				index: files.reduce((min, file) => Math.min(min, indexOfInBase(file)), Number.MAX_SAFE_INTEGER),
+			}))
+			.sort((a, b) => a.index - b.index || a.files[0].name.localeCompare(b.files[0].name))
+			.flatMap(segment => segment.files);
 
 		let res: TAbstractFile[] = [];
-		let ctfiles: TFile[] = segments.flat();
-
 		res.push(...ctfiles);
 		let canvas = res.filter((f): f is TFile => (f instanceof TFile) && (['canvas','base'].contains(f.extension)))
 		res = res.filter(f => (f instanceof TFile) && (!['canvas','base'].contains(f.extension)))

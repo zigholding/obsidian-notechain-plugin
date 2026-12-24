@@ -224,6 +224,7 @@ export default class NoteChainPlugin extends Plugin {
 		await this.loadSettings();
 
 		this.easyapi = new EasyAPI(this.app);
+		this.easyapi.file.registerNameLookup(this);
 
 		this.utils = ncUtils;
 		this.ob = obsidianApi;

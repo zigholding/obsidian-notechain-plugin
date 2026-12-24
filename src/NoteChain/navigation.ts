@@ -551,18 +551,23 @@ export class NoteChainNavigation {
 		const set = files instanceof Set ? files : new Set(files);
 		if (!tfile || !set.has(tfile)) { return []; }
 
-		const res: TFile[] = [tfile];
+		const visited = new Set([tfile]);
+		const before: TFile[] = [];
 		let tmp: TFile = tfile;
 		while (true) {
 			const prev = this.get_prev_note(tmp);
-			if (!prev || !set.has(prev) || res.includes(prev)) { break; }
-			res.unshift(prev);
+			if (!prev || !set.has(prev) || visited.has(prev)) { break; }
+			visited.add(prev);
+			before.push(prev);
 			tmp = prev;
 		}
+		const res = before.reverse();
+		res.push(tfile);
 		tmp = tfile;
 		while (true) {
 			const next = this.get_next_note(tmp);
-			if (!next || !set.has(next) || res.includes(next)) { break; }
+			if (!next || !set.has(next) || visited.has(next)) { break; }
+			visited.add(next);
 			res.push(next);
 			tmp = next;
 		}
