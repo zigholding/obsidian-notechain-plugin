@@ -267,6 +267,21 @@ export class OnlineVaultMediaService {
         }
         let wrap = createDiv();
         wrap.append(...Array.from(new DOMParser().parseFromString(html, 'text/html').body.childNodes));
+        wrap.querySelectorAll('[data-nc-preview-path]').forEach((node) => node.removeAttribute('data-nc-preview-path'));
+        const previewPaths = new Map<string, string | undefined>();
+        wrap.querySelectorAll('a.internal-link[href]').forEach((anchor) => {
+            const href = anchor.getAttribute('data-href') || anchor.getAttribute('href');
+            if (!href) return;
+            const target = href.split('#')[0].trim();
+            if (!previewPaths.has(target)) {
+                const file = target
+                    ? this.app.metadataCache.getFirstLinkpathDest(target, sourcePath)
+                    : this.resolveOnlineMarkdownFile(sourcePath);
+                previewPaths.set(target, file instanceof TFile && file.extension === 'md' ? file.path : undefined);
+            }
+            const path = previewPaths.get(target);
+            if (path) anchor.setAttribute('data-nc-preview-path', path);
+        });
         wrap.querySelectorAll<HTMLElement>('div.callout.is-collapsible').forEach((callout) => {
             const title = callout.querySelector(':scope > .callout-title');
             if (!title) return;

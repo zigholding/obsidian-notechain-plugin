@@ -1,4 +1,4 @@
-import { App, TFile } from 'obsidian';
+import { App, TFile, TFolder } from 'obsidian';
 import { readHttpBody } from './httpUtil';
 import { ONLINE_PAGE_HTML } from './onlinePageHtml';
 import { injectHtmlBase, isHtmlExtension, OnlineVaultMediaService, queryString } from './onlineVaultMedia';
@@ -101,6 +101,38 @@ export class OnlineHttpHandlers {
             res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ error: errorMessage(error) || 'resolve-note failed' }));
         }
+    }
+
+    handleOnlineFolder(res: HttpRes, parsedUrl: ParsedReqUrl) {
+        const path = queryString(parsedUrl, 'path') || '/';
+        const folder = this.app.vault.getFolderByPath(path);
+        const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+        if (!folder) {
+            res.writeHead(404, headers);
+            res.end(JSON.stringify({ error: '找不到目录' }));
+            return;
+        }
+        const folders: { path: string; name: string }[] = [];
+        const notes: { path: string; basename: string; html?: true }[] = [];
+        for (const child of folder.children) {
+            if (child instanceof TFolder) {
+                folders.push({ path: child.path, name: child.name });
+            } else if (child instanceof TFile) {
+                const html = isHtmlExtension(child.extension);
+                if (child.extension === 'md' || html) {
+                    notes.push({ path: child.path, basename: child.basename, ...(html ? { html: true } : {}) });
+                }
+            }
+        }
+        const order = new Intl.Collator('zh-CN', { numeric: true });
+        folders.sort((a, b) => order.compare(a.name, b.name) || order.compare(a.path, b.path));
+        const chainOrder = noteChainPlugin(this.app)?.chain?.children[folder.path] ?? [];
+        const ranks = new Map(chainOrder.map((child, index) => [child.path, index]));
+        const rank = (path: string) => ranks.get(path) ?? Number.MAX_SAFE_INTEGER;
+        notes.sort((a, b) => rank(a.path) - rank(b.path)
+            || order.compare(a.basename, b.basename) || order.compare(a.path, b.path));
+        res.writeHead(200, headers);
+        res.end(JSON.stringify({ path: folder.path, parent: folder.parent?.path ?? null, folders, results: notes }));
     }
 
     async handleOnlineSearch(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {

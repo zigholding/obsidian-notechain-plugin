@@ -20,7 +20,11 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .topbar { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); }
         .topbar-inner, .layout { width: min(100% - 2rem, 82rem); margin-inline: auto; }
         .topbar-inner { min-height: 4rem; display: flex; align-items: center; gap: 0.6rem; }
-        .current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.85rem; }
+        .note-history { display: flex; gap: 0.25rem; }
+        .note-history button { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; font-size: 1.15rem; line-height: 1; }
+        .current { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; padding: 0.2rem; white-space: nowrap; color: var(--muted); font-size: 0.85rem; }
+        .current > * { flex: none; }
+        .current button { border: 0; padding: 0.3rem 0.35rem; color: var(--accent); }
         .layout { display: grid; grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.5rem); align-items: start; padding-block: 1.5rem 3rem; }
         .layout.collapsed { grid-template-columns: minmax(0, 1fr); }
         .finder { position: sticky; top: 5.5rem; }
@@ -37,7 +41,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         #resultStatus { color: var(--muted); font-size: 0.8rem; margin: 0.9rem 0 0.4rem; }
         #results { list-style: none; padding: 0.15rem; margin: 0; max-height: calc(100dvh - 11rem); overflow: auto; }
-        #results a { display: block; padding: 0.6rem 0.7rem; border-radius: 0.55rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+        #results a, #results button { display: block; padding: 0.6rem 0.7rem; border-radius: 0.55rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+        #results button { width: 100%; text-align: start; border: 0; background: transparent; color: var(--accent); }
+        #results button:hover { background: var(--selected); }
         .path { display: block; font-size: 0.75rem; color: var(--muted); }
         .panel { width: 100%; max-width: 58rem; justify-self: center; min-width: 0; min-height: 14rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); padding: clamp(1rem, 4vw, 3rem); }
         #noteTitle { margin: 0 0 1rem; font-size: clamp(1.55rem, 3vw, 2.5rem); line-height: 1.2; overflow-wrap: anywhere; }
@@ -48,33 +54,33 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             #results { max-height: 38dvh; }
         }
         /* 在线预览：结构由 MarkdownRenderer 生成，样式接近 Obsidian 阅读视图 */
-        #viewer.obsidian-online-render {
+        :is(#viewer, #linkPreviewBody).obsidian-online-render {
             overflow-wrap: anywhere; margin: 0;
             font-size: 16px; line-height: 1.75; text-align: left;
             --on-text: #1e1e1e; --on-muted: #5c5c5c; --on-border: #d4d4d4; --on-code-bg: #f3f3f3; --on-link: #0969da;
         }
         @media (prefers-color-scheme: dark) {
-            #viewer.obsidian-online-render {
+            :is(#viewer, #linkPreviewBody).obsidian-online-render {
                 --on-text: #dcddde; --on-muted: #a0a4a8; --on-border: #3d3d3d; --on-code-bg: #2a2a2a; --on-link: #79c0ff;
             }
         }
-        #viewer.obsidian-online-render { color: var(--on-text); }
-        #viewer.obsidian-online-render .online-loading { color: var(--on-muted); margin: 0.25rem 0; }
-        #viewer.obsidian-online-render .markdown-rendered > :first-child { margin-top: 0; }
-        #viewer.obsidian-online-render .markdown-rendered > :last-child { margin-bottom: 0; }
-        #viewer.obsidian-online-render p { margin: 0.65em 0; }
-        #viewer.obsidian-online-render h1 { font-size: 1.75em; font-weight: 600; margin: 0.75em 0 0.4em; line-height: 1.25; border-bottom: 1px solid var(--on-border); padding-bottom: 0.2em; }
-        #viewer.obsidian-online-render h2 { font-size: 1.45em; font-weight: 600; margin: 0.7em 0 0.35em; line-height: 1.3; }
-        #viewer.obsidian-online-render h3 { font-size: 1.2em; font-weight: 600; margin: 0.65em 0 0.3em; }
-        #viewer.obsidian-online-render h4, #viewer.obsidian-online-render h5, #viewer.obsidian-online-render h6 { font-weight: 600; margin: 0.55em 0 0.25em; }
-        #viewer.obsidian-online-render ul, #viewer.obsidian-online-render ol { margin: 0.55em 0; padding-left: 1.45em; }
-        #viewer.obsidian-online-render li { margin: 0.2em 0; }
-        #viewer.obsidian-online-render blockquote { margin: 0.6em 0; padding: 0 0 0 0.9em; border-left: 3px solid var(--on-border); color: var(--on-muted); }
-        #viewer.obsidian-online-render hr { border: none; border-top: 1px solid var(--on-border); margin: 1em 0; }
-        #viewer.obsidian-online-render code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; padding: 0.12em 0.35em; border-radius: 4px; background: var(--on-code-bg); }
-        #viewer.obsidian-online-render pre { margin: 0.65em 0; padding: 0.75rem 1rem; border-radius: 6px; background: var(--on-code-bg); overflow: auto; }
-        #viewer.obsidian-online-render pre code { padding: 0; background: none; font-size: 0.85em; }
-        #viewer.obsidian-online-render .online-copy-source { position: relative; padding-inline-end: 2.4rem; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render { color: var(--on-text); }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-loading { color: var(--on-muted); margin: 0.25rem 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .markdown-rendered > :first-child { margin-top: 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .markdown-rendered > :last-child { margin-bottom: 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render p { margin: 0.65em 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render h1 { font-size: 1.75em; font-weight: 600; margin: 0.75em 0 0.4em; line-height: 1.25; border-bottom: 1px solid var(--on-border); padding-bottom: 0.2em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render h2 { font-size: 1.45em; font-weight: 600; margin: 0.7em 0 0.35em; line-height: 1.3; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render h3 { font-size: 1.2em; font-weight: 600; margin: 0.65em 0 0.3em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render h4, :is(#viewer, #linkPreviewBody).obsidian-online-render h5, :is(#viewer, #linkPreviewBody).obsidian-online-render h6 { font-weight: 600; margin: 0.55em 0 0.25em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render ul, :is(#viewer, #linkPreviewBody).obsidian-online-render ol { margin: 0.55em 0; padding-left: 1.45em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render li { margin: 0.2em 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render blockquote { margin: 0.6em 0; padding: 0 0 0 0.9em; border-left: 3px solid var(--on-border); color: var(--on-muted); }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render hr { border: none; border-top: 1px solid var(--on-border); margin: 1em 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; padding: 0.12em 0.35em; border-radius: 4px; background: var(--on-code-bg); }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render pre { margin: 0.65em 0; padding: 0.75rem 1rem; border-radius: 6px; background: var(--on-code-bg); overflow: auto; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render pre code { padding: 0; background: none; font-size: 0.85em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-copy-source { position: relative; padding-inline-end: 2.4rem; }
         #viewer .online-copy { position: absolute; inset-block-start: 0.28rem; inset-inline-end: 0.28rem; width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 0.35rem; color: var(--muted); line-height: 1; }
         #viewer .online-copy::before, #viewer .online-copy::after { content: ""; position: absolute; width: 0.53rem; height: 0.63rem; border: 1px solid currentColor; border-radius: 0.13rem; }
         #viewer .online-copy::before { top: 0.39rem; left: 0.72rem; }
@@ -82,38 +88,62 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         #viewer .online-copy[data-copied]::before { content: "✓"; inset: 0; width: auto; height: auto; border: none; display: grid; place-items: center; }
         #viewer .online-copy[data-copied]::after { content: none; }
         .clipboard-buffer { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-        #viewer.obsidian-online-render a.internal-link { color: var(--on-link); text-decoration: none; font-weight: 500; }
-        #viewer.obsidian-online-render a.internal-link:hover { text-decoration: underline; }
-        #viewer.obsidian-online-render a.external-link { color: var(--on-link); }
-        #viewer.obsidian-online-render img { max-width: 100%; height: auto; border-radius: 4px; }
-        #viewer.obsidian-online-render table { display: block; overflow-x: auto; border-collapse: collapse; width: 100%; margin: 0.65em 0; font-size: 0.95em; }
-        #viewer.obsidian-online-render th, #viewer.obsidian-online-render td { border: 1px solid var(--on-border); padding: 0.35em 0.55em; }
-        #viewer.obsidian-online-render th { background: var(--on-code-bg); font-weight: 600; }
-        #viewer.obsidian-online-render .callout { margin: 0.65em 0; padding: 0.5em 0.75em; border-radius: 6px; border: 1px solid var(--on-border); background: var(--on-code-bg); }
-        #viewer.obsidian-online-render .callout-title { font-weight: 600; margin-bottom: 0.35em; }
-        #viewer.obsidian-online-render .callout-icon { display: inline-flex; vertical-align: middle; margin-inline-end: 0.4em; }
-        #viewer.obsidian-online-render .callout-icon svg { width: 1em; height: 1em; }
-        #viewer.obsidian-online-render .callout-title-inner { display: inline; }
-        #viewer.obsidian-online-render .online-callout > summary { display: list-item; cursor: pointer; margin-bottom: 0; }
-        #viewer.obsidian-online-render .online-callout[open] > .callout-content { display: block !important; }
-        #viewer.obsidian-online-render .task-list-item-checkbox { margin-right: 0.4em; }
-        #viewer.obsidian-online-render .textarea-container textarea.code_block_textarea { pointer-events: auto; }
-        #viewer.obsidian-online-render .code_block_textarea_btn_container { pointer-events: auto; }
-        #viewer.obsidian-online-render button.code_block_textarea_btn { cursor: pointer; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render a[href] { color: var(--on-link); text-decoration: underline; text-underline-offset: 0.18em; }
+        #viewer.obsidian-online-render a[data-nc-preview-path] {
+            color: var(--accent); background: var(--selected); border-radius: 0.25em;
+            padding: 0.04em 0.28em; text-decoration: none; font-weight: 500; box-decoration-break: clone;
+        }
+        #viewer.obsidian-online-render a[data-nc-preview-path]:hover { text-decoration: underline; }
+        .note-preview-icon {
+            display: inline-block; position: relative; width: 0.72em; height: 0.88em;
+            margin-inline-end: 0.35em; border: 1px solid currentColor; border-radius: 0.14em;
+            vertical-align: -0.06em;
+        }
+        .note-preview-icon::after {
+            content: ""; position: absolute; inset: 40% 22% auto; border-top: 1px solid currentColor;
+        }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render img { max-width: 100%; height: auto; border-radius: 4px; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render table { display: block; overflow-x: auto; border-collapse: collapse; width: 100%; margin: 0.65em 0; font-size: 0.95em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render th, :is(#viewer, #linkPreviewBody).obsidian-online-render td { border: 1px solid var(--on-border); padding: 0.35em 0.55em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render th { background: var(--on-code-bg); font-weight: 600; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .callout { margin: 0.65em 0; padding: 0.5em 0.75em; border-radius: 6px; border: 1px solid var(--on-border); background: var(--on-code-bg); }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .callout-title { font-weight: 600; margin-bottom: 0.35em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .callout-icon { display: inline-flex; vertical-align: middle; margin-inline-end: 0.4em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .callout-icon svg { width: 1em; height: 1em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .callout-title-inner { display: inline; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-callout > summary { display: list-item; cursor: pointer; margin-bottom: 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-callout[open] > .callout-content { display: block !important; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .task-list-item-checkbox { margin-right: 0.4em; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .textarea-container textarea.code_block_textarea { pointer-events: auto; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .code_block_textarea_btn_container { pointer-events: auto; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render button.code_block_textarea_btn { cursor: pointer; }
         #editor { width: 100%; min-height: 320px; box-sizing: border-box; padding: 0.6rem; font-family: ui-monospace, monospace; font-size: 0.88rem; border-radius: 6px; border: 1px solid #8884; resize: vertical; }
         .msg { font-size: 0.9rem; margin-top: 0.5rem; white-space: pre-wrap; word-break: break-word; max-height: 45vh; overflow: auto; }
         .msg:empty { display: none; }
         .msg.err { color: #c22; }
         .msg.ok { color: #2a7; }
         .hidden { display: none !important; }
+        #linkPreview {
+            position: fixed; z-index: 3; left: var(--preview-x); top: var(--preview-y);
+            width: min(27rem, calc(100vw - 1rem)); max-height: min(23rem, 55vh);
+            overflow: auto; overscroll-behavior: contain; padding: 0.85rem 1rem;
+            border: 1px solid var(--line); border-radius: 0.8rem; background: var(--surface);
+            box-shadow: 0 0.6rem 2rem #141e1950;
+        }
+        #linkPreviewTitle { margin: 0 0 0.5rem; font-size: 1rem; overflow-wrap: anywhere; }
+        #linkPreviewBody.obsidian-online-render { font-size: 0.9rem; }
     </style>
 </head>
 <body>
     <header class="topbar">
         <div class="topbar-inner">
+            <nav class="note-history" aria-label="笔记浏览历史">
+                <button type="button" id="btnBack" title="返回前一篇笔记" aria-label="返回前一篇笔记" disabled>←</button>
+                <button type="button" id="btnForward" title="前进到下一篇笔记" aria-label="前进到下一篇笔记" disabled>→</button>
+            </nav>
             <button type="button" id="btnToggleFinder" aria-expanded="true" aria-controls="finder">笔记</button>
             <button type="button" id="btnHome" class="hidden">入口笔记</button>
-            <span class="current" id="currentLabel"></span>
+            <nav class="current" id="currentLabel" aria-label="笔记路径"></nav>
             <button type="button" id="btnEdit" class="hidden">编辑</button>
         </div>
     </header>
@@ -123,8 +153,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 <input type="search" id="q" aria-label="搜索笔记" placeholder="搜索标题或路径" autocomplete="off">
                 <button type="submit">搜索</button>
             </form>
-            <p id="resultStatus" role="status"></p>
-            <ul id="results" aria-label="笔记列表"></ul>
+            <p id="resultStatus" role="status" tabindex="-1"></p>
+            <ul id="results" aria-label="目录和笔记列表"></ul>
         </aside>
         <main class="panel">
             <p id="emptyNote">从列表选择一篇笔记，或搜索标题和路径。</p>
@@ -139,9 +169,15 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <textarea id="editor" class="hidden" spellcheck="false"></textarea>
         </main>
     </div>
+    <aside id="linkPreview" class="hidden" aria-labelledby="linkPreviewTitle">
+        <h2 id="linkPreviewTitle"></h2>
+        <div id="linkPreviewBody" class="obsidian-online-render" aria-live="polite"></div>
+    </aside>
     <script>
 (function () {
     var layout = document.getElementById('layout');
+    var btnBack = document.getElementById('btnBack');
+    var btnForward = document.getElementById('btnForward');
     var btnToggleFinder = document.getElementById('btnToggleFinder');
     var q = document.getElementById('q');
     var searchForm = document.getElementById('searchForm');
@@ -149,7 +185,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var noteTitle = document.getElementById('noteTitle');
     var emptyNote = document.getElementById('emptyNote');
     var searchTimer;
-    var searchRequest;
+    var finderRequest;
     var narrowScreen = window.matchMedia('(max-width: 700px)');
     var btnHome = document.getElementById('btnHome');
     var results = document.getElementById('results');
@@ -160,6 +196,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var viewer = document.getElementById('viewer');
     var editor = document.getElementById('editor');
     var msg = document.getElementById('msg');
+    var linkPreview = document.getElementById('linkPreview');
+    var linkPreviewTitle = document.getElementById('linkPreviewTitle');
+    var linkPreviewBody = document.getElementById('linkPreviewBody');
     var currentPath = '';
     var mode = 'none';
     /** 每次打开/重渲染递增，防止慢速 render 流在切换笔记后仍写回 viewer */
@@ -219,48 +258,173 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         return url;
     }
 
-    async function search() {
+    function decorateNoteLink(link) {
+        var icon = document.createElement('span');
+        icon.className = 'note-preview-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        link.prepend(icon);
+        var title = link.getAttribute('title');
+        link.title = (title ? title + ' · ' : '') + '按住 Ctrl 悬停预览笔记';
+    }
+
+    var noteHistory;
+    var lastNoteIndex;
+
+    function updateHistoryButtons() {
+        btnBack.disabled = noteHistory.index <= 0;
+        btnForward.disabled = noteHistory.index >= lastNoteIndex;
+    }
+
+    function initNoteHistory(hasEntryNote) {
+        noteHistory = history.state && history.state.onlineNote;
+        if (!noteHistory) {
+            noteHistory = { id: Date.now() + '-' + Math.random(), index: hasEntryNote ? 0 : -1 };
+            history.replaceState({ ...history.state, onlineNote: noteHistory }, '');
+        }
+        lastNoteIndex = noteHistory.index;
+        try {
+            var storedIndex = sessionStorage.getItem('online-note-history:' + noteHistory.id);
+            if (storedIndex !== null) lastNoteIndex = Math.max(lastNoteIndex, Number(storedIndex));
+        } catch (_) {
+            // 浏览器限制 sessionStorage 时，当前页面仍可使用历史按钮。
+        }
+        updateHistoryButtons();
+    }
+
+    function pushNoteHistory(path) {
+        noteHistory = { id: noteHistory.id, index: noteHistory.index + 1 };
+        history.pushState({ onlineNote: noteHistory }, '', noteUrl(path));
+        lastNoteIndex = noteHistory.index;
+        try {
+            sessionStorage.setItem('online-note-history:' + noteHistory.id, String(lastNoteIndex));
+        } catch (_) {}
+        updateHistoryButtons();
+    }
+
+    btnBack.onclick = function () { if (!btnBack.disabled) history.back(); };
+    btnForward.onclick = function () { if (!btnForward.disabled) history.forward(); };
+
+    function renderNotePath(path) {
+        currentLabel.replaceChildren();
+        currentLabel.title = path;
+        if (!path) return;
+        var parts = path.split('/');
+        var filename = parts.pop();
+        var folderPath = '';
+        function addFolder(name, target) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = name;
+            button.title = target === '/' ? '浏览根目录' : '浏览 ' + target;
+            button.onclick = function () { browseFolder(target); };
+            var separator = document.createElement('span');
+            separator.textContent = '/';
+            separator.setAttribute('aria-hidden', 'true');
+            currentLabel.append(button, separator);
+        }
+        addFolder('根目录', '/');
+        parts.forEach(function (part) {
+            folderPath = folderPath ? folderPath + '/' + part : part;
+            addFolder(part, folderPath);
+        });
+        var note = document.createElement('span');
+        note.textContent = filename;
+        note.setAttribute('aria-current', 'page');
+        currentLabel.append(note);
+        currentLabel.scrollLeft = 0;
+    }
+
+    function appendFolderResult(name, path, icon) {
+        var li = document.createElement('li');
+        var button = document.createElement('button');
+        button.type = 'button';
+        var marker = document.createElement('span');
+        marker.setAttribute('aria-hidden', 'true');
+        marker.textContent = icon + ' ';
+        button.append(marker, name);
+        button.onclick = function () {
+            resultStatus.focus({ preventScroll: true });
+            browseFolder(path);
+        };
+        li.append(button);
+        results.append(li);
+    }
+
+    function appendNoteResult(item, showFolder) {
+        var li = document.createElement('li');
+        var link = document.createElement('a');
+        var title = document.createElement('strong');
+        link.dataset.path = item.path;
+        if (item.html) {
+            link.href = '/online?filename=' + encodeURIComponent(item.path);
+            link.target = '_blank';
+            link.rel = 'noopener';
+        } else {
+            link.href = noteUrl(item.path).href;
+            link.dataset.ncPreviewPath = item.path;
+        }
+        title.textContent = item.html ? item.path.split('/').pop() : item.basename;
+        link.append(title);
+        if (showFolder) {
+            var folder = document.createElement('span');
+            folder.className = 'path';
+            folder.textContent = item.path.slice(0, item.path.lastIndexOf('/') + 1) || '根目录';
+            link.append(folder);
+        }
+        if (!item.html) decorateNoteLink(link);
+        link.addEventListener('click', function (event) {
+            if (item.html || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            if (narrowScreen.matches) setFinderCollapsed(true);
+            loadNote(item.path, true);
+            noteTitle.focus({ preventScroll: true });
+        });
+        li.append(link);
+        results.append(li);
+    }
+
+    async function loadFinder(url, renderResults) {
         clearTimeout(searchTimer);
-        if (searchRequest) searchRequest.abort();
+        if (finderRequest) finderRequest.abort();
         var request = new AbortController();
-        searchRequest = request;
-        var term = q.value.trim();
+        finderRequest = request;
         results.replaceChildren();
+        if (hoveredLink && !hoveredLink.isConnected) setHoveredLink(null);
         resultStatus.textContent = '正在加载笔记…';
         try {
-            var query = term ? '?q=' + encodeURIComponent(term) : '?recent=1';
-            var res = await fetch('/online/api/search' + query, { signal: request.signal });
+            var res = await fetch(url, { signal: request.signal });
             var data = await res.json();
             if (request.signal.aborted) return;
             if (!res.ok) throw new Error(data.error || res.statusText);
-            var list = data.results || [];
-            resultStatus.textContent = !list.length ? '没有匹配的笔记' :
-                term ? '搜索结果 · ' + list.length + (list.length === 100 ? '（最多显示 100 篇）' : '') : '最近更新';
-            list.forEach(function (item) {
-                var li = document.createElement('li');
-                var link = document.createElement('a');
-                var title = document.createElement('strong');
-                var folder = document.createElement('span');
-                link.dataset.path = item.path;
-                link.href = item.html ? '/online?filename=' + encodeURIComponent(item.path) : noteUrl(item.path).href;
-                title.textContent = item.html ? item.path.split('/').pop() : item.basename;
-                folder.className = 'path';
-                folder.textContent = item.path.slice(0, item.path.lastIndexOf('/') + 1) || '根目录';
-                link.append(title, folder);
-                link.addEventListener('click', function (event) {
-                    if (item.html || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    if (narrowScreen.matches) setFinderCollapsed(true);
-                    loadNote(item.path, true);
-                    noteTitle.focus({ preventScroll: true });
-                });
-                li.append(link);
-                results.append(li);
-            });
+            renderResults(data);
+            results.scrollTop = 0;
             markCurrentResult();
         } catch (e) {
             if (!request.signal.aborted) resultStatus.textContent = '加载笔记列表失败：' + e.message;
         }
+    }
+
+    function search() {
+        var term = q.value.trim();
+        var query = term ? '?q=' + encodeURIComponent(term) : '?recent=1';
+        return loadFinder('/online/api/search' + query, function (data) {
+            var list = data.results || [];
+            resultStatus.textContent = !list.length ? '没有匹配的笔记' :
+                term ? '搜索结果 · ' + list.length + (list.length === 100 ? '（最多显示 100 篇）' : '') : '最近更新';
+            list.forEach(function (item) { appendNoteResult(item, true); });
+        });
+    }
+
+    function browseFolder(path) {
+        setFinderCollapsed(false);
+        return loadFinder('/online/api/folder?path=' + encodeURIComponent(path), function (data) {
+            var label = data.path === '/' ? '根目录' : data.path;
+            var empty = !data.folders.length && !data.results.length;
+            resultStatus.textContent = label + (empty ? ' · 没有子目录或笔记' : '');
+            if (data.parent !== null) appendFolderResult('上一级', data.parent, '↑');
+            data.folders.forEach(function (folder) { appendFolderResult(folder.name, folder.path, '▸'); });
+            data.results.forEach(function (item) { appendNoteResult(item, false); });
+        });
     }
 
     /** 预览区内正在输入时，避免整段 innerHTML 替换抢走焦点（手机键盘收起） */
@@ -355,6 +519,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var st = isEditableFocusInsideViewer() ? captureViewerTextareaState() : null;
         var previousCallouts = Array.from(viewer.querySelectorAll('details.online-callout'));
         viewer.innerHTML = '<div class="markdown-rendered">' + html + '</div>';
+        viewer.querySelectorAll('a[data-nc-preview-path]').forEach(decorateNoteLink);
+        if (hoveredLink && !hoveredLink.isConnected && linkPreview.classList.contains('hidden')) setHoveredLink(null);
         installPreviewCopyButtons();
         viewer.querySelectorAll('details.online-callout').forEach(function (callout, index) {
             var previous = previousCallouts[index];
@@ -389,13 +555,14 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         return /network|fetch|fail|aborted|closed|reset|timeout|offline|interrupted|lost|断开|load failed/i.test(m);
     }
 
-    async function renderPreviewOnce(path, markdown, gen) {
+    async function renderPreviewOnce(path, markdown, onFrame, isCurrent, signal) {
         var res = await fetch('/online/api/render', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/x-ndjson' },
-            body: JSON.stringify({ path: path, markdown: markdown })
+            body: JSON.stringify({ path: path, markdown: markdown }),
+            signal: signal
         });
-        if (gen !== loadGeneration) {
+        if (!isCurrent()) {
             try {
                 if (res.body && res.body.cancel) res.body.cancel();
             } catch (_) {}
@@ -410,8 +577,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var ct = (res.headers.get('content-type') || '').toLowerCase();
         if (ct.indexOf('ndjson') < 0 || !res.body || !res.body.getReader) {
             var data = await res.json().catch(function () { return {}; });
-            if (gen !== loadGeneration) return;
-            applyViewerMarkdownHtml(data.html || '', true);
+            if (!isCurrent()) return;
+            onFrame(data.html || '', true);
             return;
         }
         var reader = res.body.getReader();
@@ -419,7 +586,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var buf = '';
         while (true) {
             var rd = await reader.read();
-            if (gen !== loadGeneration) {
+            if (!isCurrent()) {
                 try { reader.cancel(); } catch (_) {}
                 return;
             }
@@ -433,11 +600,11 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 if (!line) continue;
                 var frame = JSON.parse(line);
                 if (frame.error) throw new Error(frame.error);
-                if (gen !== loadGeneration) {
+                if (!isCurrent()) {
                     try { reader.cancel(); } catch (_) {}
                     return;
                 }
-                applyViewerMarkdownHtml(frame.html || '', !!frame.done);
+                onFrame(frame.html || '', !!frame.done);
                 if (frame.done) return;
             }
         }
@@ -453,7 +620,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                     await new Promise(function (r) { setTimeout(r, 400 + a * 350); });
                     if (gen !== loadGeneration) return;
                 }
-                await renderPreviewOnce(path, markdown, gen);
+                await renderPreviewOnce(path, markdown, applyViewerMarkdownHtml, function () {
+                    return gen === loadGeneration;
+                });
                 return;
             } catch (e) {
                 lastErr = e;
@@ -465,16 +634,16 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     }
 
     async function loadNote(path, pushHistory) {
+        setHoveredLink(null);
         if (pushHistory && new URLSearchParams(location.search).get('note') !== path) {
-            history.pushState(null, '', noteUrl(path));
+            if (currentPath !== path) pushNoteHistory(path);
         }
         window.scrollTo(0, 0);
         loadGeneration++;
         var gen = loadGeneration;
         setMsg('');
         currentPath = path;
-        currentLabel.textContent = path;
-        currentLabel.title = path;
+        renderNotePath(path);
         noteTitle.textContent = path.split('/').pop().replace(/\\.md$/i, '');
         btnEdit.disabled = true;
         markCurrentResult();
@@ -494,8 +663,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             viewer.innerHTML = '';
             setMsg('读取失败：' + e.message, 'err');
             currentPath = '';
-            currentLabel.textContent = '';
-            currentLabel.title = '';
+            renderNotePath('');
             markCurrentResult();
             setMode('none');
             return;
@@ -527,7 +695,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     };
     q.addEventListener('input', function () {
         clearTimeout(searchTimer);
-        if (searchRequest) searchRequest.abort();
+        if (finderRequest) finderRequest.abort();
         searchTimer = setTimeout(search, 200);
     });
 
@@ -582,6 +750,104 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             btnSave.disabled = false;
         }
     };
+
+    var hoveredLink = null;
+    var ctrlHeld = false;
+    var hoverTimer;
+    var hoverRequest;
+
+    function hideLinkPreview() {
+        clearTimeout(hoverTimer);
+        if (hoverRequest) hoverRequest.abort();
+        hoverRequest = null;
+        linkPreview.classList.add('hidden');
+        linkPreviewBody.replaceChildren();
+    }
+
+    function placeLinkPreview(link) {
+        if (!link.isConnected) return;
+        var rect = link.getBoundingClientRect();
+        var left = Math.max(8, Math.min(rect.left, window.innerWidth - linkPreview.offsetWidth - 8));
+        var top = rect.bottom + 5;
+        if (top + linkPreview.offsetHeight > window.innerHeight - 8) {
+            top = Math.max(8, rect.top - linkPreview.offsetHeight - 5);
+        }
+        linkPreview.setAttribute('style', '--preview-x:' + left + 'px;--preview-y:' + top + 'px');
+    }
+
+    async function showLinkPreview(link) {
+        if (!link.isConnected) return;
+        var request = new AbortController();
+        hoverRequest = request;
+        var signal = request.signal;
+        var path = link.dataset.ncPreviewPath;
+        linkPreviewTitle.textContent = path.split('/').pop().replace(/\\.md$/i, '');
+        linkPreviewBody.textContent = '正在加载笔记…';
+        linkPreview.classList.remove('hidden');
+        linkPreview.scrollTop = 0;
+        placeLinkPreview(link);
+        try {
+            var note = await fetch('/online/api/note?path=' + encodeURIComponent(path), { signal: signal });
+            if (!note.ok) throw new Error('无法读取笔记');
+            var data = await note.json();
+            if (signal.aborted) return;
+            await renderPreviewOnce(path, data.content || '', function (html) {
+                var content = document.createElement('div');
+                content.className = 'markdown-rendered';
+                content.inert = true;
+                var parsed = new DOMParser().parseFromString(html, 'text/html');
+                content.append(...parsed.body.childNodes);
+                linkPreviewBody.replaceChildren(content);
+                placeLinkPreview(link);
+            }, function () { return !signal.aborted; }, signal);
+        } catch (error) {
+            if (signal.aborted) return;
+            linkPreviewBody.textContent = error.message || '无法预览笔记';
+            placeLinkPreview(link);
+        }
+    }
+
+    function setHoveredLink(link) {
+        hoveredLink = link;
+        clearTimeout(hoverTimer);
+        if (link && ctrlHeld) hoverTimer = setTimeout(function () { showLinkPreview(link); }, 200);
+    }
+
+    document.addEventListener('pointerover', function (event) {
+        if (event.pointerType !== 'mouse' || !linkPreview.classList.contains('hidden')) return;
+        ctrlHeld = event.ctrlKey;
+        var link = event.target.closest('#viewer a[data-nc-preview-path], #results a[data-nc-preview-path]');
+        if (link !== hoveredLink || !ctrlHeld) setHoveredLink(link);
+    });
+
+    document.addEventListener('pointerout', function (event) {
+        if (event.pointerType !== 'mouse' || !hoveredLink || !linkPreview.classList.contains('hidden')) return;
+        if (hoveredLink.contains(event.target) && !hoveredLink.contains(event.relatedTarget)) {
+            setHoveredLink(null);
+        }
+    });
+
+    document.addEventListener('click', function (event) {
+        if (linkPreview.classList.contains('hidden') || linkPreview.contains(event.target)) return;
+        hideLinkPreview();
+        setHoveredLink(null);
+    }, true);
+
+    window.addEventListener('keydown', function (event) {
+        if (event.key === 'Control' && !ctrlHeld) {
+            ctrlHeld = true;
+            if (linkPreview.classList.contains('hidden')) setHoveredLink(hoveredLink);
+        }
+    });
+    window.addEventListener('keyup', function (event) {
+        if (event.key !== 'Control') return;
+        ctrlHeld = false;
+        clearTimeout(hoverTimer);
+    });
+    window.addEventListener('blur', function () {
+        ctrlHeld = false;
+        if (linkPreview.classList.contains('hidden')) setHoveredLink(null);
+    });
 
     viewer.addEventListener('click', function (e) {
         var t = e.target;
@@ -725,6 +991,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     homeEntryQuery = (bootFilename || bootParams.get('path') || '').trim();
     btnHome.classList.toggle('hidden', !homeEntryQuery);
     var selectedNote = bootParams.get('note');
+    initNoteHistory(!!(selectedNote || homeEntryQuery));
     if ((bootFilename && bootFilename.trim()) || (selectedNote && narrowScreen.matches)) {
         setFinderCollapsed(true);
     }
@@ -735,13 +1002,19 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     window.addEventListener('popstate', function () {
         var path = new URLSearchParams(location.search).get('note');
+        var entry = history.state && history.state.onlineNote;
+        if (entry && entry.id === noteHistory.id) {
+            noteHistory = entry;
+            updateHistoryButtons();
+        } else {
+            initNoteHistory(!!(path || homeEntryQuery));
+        }
         if (path) loadNote(path);
         else if (homeEntryQuery) goHomeNote(false);
         else {
             loadGeneration++;
             currentPath = '';
-            currentLabel.textContent = '';
-            currentLabel.title = '';
+            renderNotePath('');
             setMsg('');
             markCurrentResult();
             setMode('none');
