@@ -424,7 +424,23 @@ export class OnlineHttpHandlers {
                 return;
             }
             let content = typeof data.content === 'string' ? data.content : '';
-            await this.app.vault.modify(file, content);
+            const baseContent = data.baseContent;
+            if (typeof baseContent === 'string') {
+                const conflict = new Error('Note changed');
+                try {
+                    await this.app.vault.process(file, (latest) => {
+                        if (latest !== baseContent && latest !== content) throw conflict;
+                        return content;
+                    });
+                } catch (error) {
+                    if (error !== conflict) throw error;
+                    res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+                    res.end(JSON.stringify({ error: '笔记已在别处修改。你的草稿仍在，请先核对当前版本。' }));
+                    return;
+                }
+            } else {
+                await this.app.vault.modify(file, content);
+            }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ ok: true, path: file.path }));
         } catch (error: unknown) {
@@ -449,14 +465,19 @@ export class OnlineHttpHandlers {
                 res.end(JSON.stringify({ error: 'from and to are required' }));
                 return;
             }
-            let dest = this.app.metadataCache.getFirstLinkpathDest(to, from);
+            const separator = to.indexOf('#');
+            const target = separator < 0 ? to : to.slice(0, separator).trim();
+            const heading = separator < 0 ? '' : to.slice(separator + 1);
+            const dest = target
+                ? this.app.metadataCache.getFirstLinkpathDest(target, from)
+                : this.vault.resolveOnlineMarkdownFile(from);
             if (!dest || !(dest instanceof TFile) || dest.extension !== 'md') {
                 res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' });
                 res.end(JSON.stringify({ error: 'Linked note not found' }));
                 return;
             }
             res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({ path: dest.path, basename: dest.basename }));
+            res.end(JSON.stringify({ path: dest.path, basename: dest.basename, heading }));
         } catch (error: unknown) {
             res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
             res.end(JSON.stringify({ error: errorMessage(error) || 'resolve failed' }));

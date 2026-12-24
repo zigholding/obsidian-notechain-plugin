@@ -20,6 +20,33 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .topbar { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); }
         .topbar-inner, .layout { width: min(100% - 2rem, 82rem); margin-inline: auto; }
         .topbar-inner { min-height: 4rem; display: flex; align-items: center; gap: 0.6rem; }
+        .note-outline { position: fixed; z-index: 3; inset-inline-end: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); }
+        .note-outline summary, .note-outline ol {
+            background: var(--surface);
+            background: color-mix(in srgb, var(--surface) 86%, transparent);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--line);
+            box-shadow: 0 0.4rem 1.3rem #141e1926;
+        }
+        .note-outline summary { cursor: pointer; color: var(--ink); padding: 0.45rem 0.75rem; border-radius: 0.65rem; }
+        .note-outline ol {
+            position: absolute; inset-inline-end: 0; bottom: 100%;
+            width: min(20rem, calc(100vw - 2rem)); max-height: min(22rem, 58dvh);
+            margin: 0; padding: 0.4rem; list-style: none; overflow: auto; overscroll-behavior: contain;
+            border-radius: 0.8rem 0.8rem 0 0.8rem;
+        }
+        .note-outline button {
+            width: 100%; border: 0; background: transparent; text-align: start; overflow-wrap: anywhere;
+            padding-inline-start: calc(0.5rem + var(--outline-depth) * 0.8rem);
+        }
+        .note-outline button:hover, .note-outline button:focus-visible { background: var(--selected); }
+        #viewer :is(h1, h2, h3, h4, h5, h6, [data-block-id]) { scroll-margin-top: 5rem; }
+        #viewer .touch-note-preview { display: none; }
+        #viewer .touch-note-preview::before { content: "▤"; }
+        @media (pointer: coarse), (hover: none) {
+            #viewer .touch-note-preview { display: inline-grid; place-items: center; width: 2rem; height: 2rem; padding: 0; margin-inline: 0.2rem; vertical-align: middle; }
+            #viewer a[data-nc-preview-path] .note-preview-icon { display: none; }
+        }
         .note-history { display: flex; gap: 0.25rem; }
         .note-history button { display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; font-size: 1.15rem; line-height: 1; }
         .current { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.15rem; overflow-x: auto; padding: 0.2rem; white-space: nowrap; color: var(--muted); font-size: 0.85rem; }
@@ -27,7 +54,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .current button { border: 0; padding: 0.3rem 0.35rem; color: var(--accent); }
         .layout { display: grid; grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.5rem); align-items: start; padding-block: 1.5rem 3rem; }
         .layout.collapsed { grid-template-columns: minmax(0, 1fr); }
-        .finder { position: sticky; top: 5.5rem; }
+        .finder { position: sticky; top: 5.5rem; display: flex; flex-direction: column; max-height: calc(100dvh - 6.5rem); }
         .collapsed .finder { display: none; }
         .row, .toolbar { display: flex; gap: 0.5rem; align-items: center; }
         .toolbar { margin-bottom: 1rem; }
@@ -35,13 +62,21 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         input[type="search"], button { font: inherit; border-radius: 0.55rem; border: 1px solid var(--line); }
         input[type="search"] { flex: 1; min-width: 0; width: 100%; padding: 0.55rem 0.7rem; background: var(--surface); color: inherit; }
         button { padding: 0.45rem 0.75rem; cursor: pointer; color: inherit; background: var(--surface); }
-        button:hover, #results a:hover, #results a[aria-current="page"], #btnToggleFinder[aria-expanded="true"], #btnToggleGraph[aria-expanded="true"] { background: var(--selected); }
+        button:hover, :is(#results, #starredNotes) a:hover, :is(#results, #starredNotes) a[aria-current="page"], #btnToggleFinder[aria-expanded="true"], #btnToggleGraph[aria-expanded="true"] { background: var(--selected); }
         button.primary { background: #256043; color: white; border-color: transparent; }
         button:disabled { opacity: 0.55; cursor: not-allowed; }
         :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         #resultStatus { color: var(--muted); font-size: 0.8rem; margin: 0.9rem 0 0.4rem; }
         #results { list-style: none; padding: 0.15rem; margin: 0; max-height: calc(100dvh - 11rem); overflow: auto; }
-        #results a, #results button { display: block; padding: 0.6rem 0.7rem; border-radius: 0.55rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+        :is(#results, #starredNotes) a, #results button { display: block; padding: 0.6rem 0.7rem; border-radius: 0.55rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+        #btnStar, .starred-remove { font-size: 1.15rem; line-height: 1; }
+        #btnStar[aria-pressed="true"], .starred-remove { color: light-dark(#865900, #ffce67); }
+        #starredSection { flex-shrink: 0; margin-top: 0.85rem; }
+        #starredTitle { margin: 0 0 0.35rem; color: var(--muted); font-size: 0.8rem; }
+        #starredNotes { list-style: none; margin: 0; padding: 0.15rem; max-height: min(11rem, 25dvh); overflow: auto; }
+        #starredNotes li { display: flex; align-items: center; gap: 0.25rem; }
+        #starredNotes a { flex: 1; min-width: 0; }
+        .starred-remove { border-color: transparent; background: transparent; padding: 0.4rem; }
         #results button { width: 100%; text-align: start; border: 0; background: transparent; color: var(--accent); }
         #results button:hover { background: var(--selected); }
         .path { display: block; font-size: 0.75rem; color: var(--muted); }
@@ -112,7 +147,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .graph-link-list a { display: block; padding-block: 0.18rem; color: inherit; overflow-wrap: anywhere; }
         @media (max-width: 700px) {
             .layout { grid-template-columns: minmax(0, 1fr); padding-top: 1rem; }
-            .finder { position: static; }
+            .finder { position: static; max-height: none; }
             #results { max-height: 38dvh; }
         }
         /* 在线预览：结构由 MarkdownRenderer 生成，样式接近 Obsidian 阅读视图 */
@@ -206,6 +241,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <button type="button" id="btnToggleFinder" aria-expanded="true" aria-controls="finder">笔记</button>
             <button type="button" id="btnHome" class="hidden">入口笔记</button>
             <nav class="current" id="currentLabel" aria-label="笔记路径"></nav>
+            <button type="button" id="btnStar" class="hidden" aria-label="星标笔记" aria-pressed="false" title="添加星标">☆</button>
             <button type="button" id="btnToggleGraph" class="hidden" aria-expanded="false" aria-controls="noteGraph">图谱</button>
             <button type="button" id="btnEdit" class="hidden">编辑</button>
         </div>
@@ -216,6 +252,10 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 <input type="search" id="q" aria-label="搜索笔记" placeholder="搜索标题或路径" autocomplete="off">
                 <button type="submit">搜索</button>
             </form>
+            <section id="starredSection" class="hidden" aria-labelledby="starredTitle">
+                <h2 id="starredTitle">星标笔记</h2>
+                <ul id="starredNotes"></ul>
+            </section>
             <p id="resultStatus" role="status" tabindex="-1"></p>
             <ul id="results" aria-label="目录和笔记列表"></ul>
         </aside>
@@ -225,8 +265,13 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <div class="toolbar">
                 <button type="button" class="hidden" id="btnView">查看</button>
                 <button type="button" class="primary hidden" id="btnSave">保存</button>
+                <button type="button" class="hidden" id="btnDiscard">放弃修改</button>
             </div>
             <p class="msg" id="msg" role="status"></p>
+            <details id="noteOutline" class="note-outline hidden">
+                <summary>大纲</summary>
+                <ol id="outlineList"></ol>
+            </details>
             <div id="viewer" class="markdown-preview-view obsidian-online-render hidden" role="document"></div>
             <label for="editor" class="hidden">Markdown 正文</label>
             <textarea id="editor" class="hidden" spellcheck="false"></textarea>
@@ -263,6 +308,19 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var searchForm = document.getElementById('searchForm');
     var resultStatus = document.getElementById('resultStatus');
     var noteTitle = document.getElementById('noteTitle');
+    var noteOutline = document.getElementById('noteOutline');
+    var outlineList = document.getElementById('outlineList');
+    var outlineSummary = noteOutline.querySelector('summary');
+    noteOutline.addEventListener('pointerenter', function (event) {
+        if (event.pointerType === 'mouse') noteOutline.open = true;
+    });
+    noteOutline.addEventListener('pointerleave', function (event) {
+        if (event.pointerType === 'mouse') noteOutline.open = false;
+    });
+    outlineSummary.addEventListener('click', function (event) {
+        if (event.pointerType === 'mouse' && noteOutline.open) event.preventDefault();
+    });
+    var btnDiscard = document.getElementById('btnDiscard');
     var emptyNote = document.getElementById('emptyNote');
     var btnToggleGraph = document.getElementById('btnToggleGraph');
     var noteGraph = document.getElementById('noteGraph');
@@ -286,6 +344,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var currentLabel = document.getElementById('currentLabel');
     var btnView = document.getElementById('btnView');
     var btnEdit = document.getElementById('btnEdit');
+    var btnStar = document.getElementById('btnStar');
+    var starredSection = document.getElementById('starredSection');
+    var starredNotes = document.getElementById('starredNotes');
     var btnSave = document.getElementById('btnSave');
     var viewer = document.getElementById('viewer');
     var editor = document.getElementById('editor');
@@ -320,6 +381,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     function setMode(m) {
         mode = m;
+        updateStarButton();
+        updateDraftControls();
+        noteOutline.classList.toggle('hidden', m !== 'view' || !outlineList.childElementCount);
         emptyNote.classList.toggle('hidden', m !== 'none');
         noteTitle.classList.toggle('hidden', m === 'none');
         setGraphVisibility();
@@ -342,15 +406,17 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     }
 
     function markCurrentResult() {
-        results.querySelectorAll('a').forEach(function (link) {
+        document.querySelectorAll('#results a, #starredNotes a').forEach(function (link) {
             if (link.dataset.path === currentPath) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
         });
     }
 
-    function noteUrl(path) {
+    function noteUrl(path, heading) {
         var url = new URL(window.location.href);
         url.searchParams.set('note', path);
+        if (heading) url.searchParams.set('heading', heading);
+        else url.searchParams.delete('heading');
         return url;
     }
 
@@ -637,10 +703,30 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         link.prepend(icon);
         var title = link.getAttribute('title');
         link.title = (title ? title + ' · ' : '') + '按住 Ctrl 悬停预览笔记';
+        if (!viewer.contains(link)) return;
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'touch-note-preview';
+        button.setAttribute('aria-label', '预览笔记：' + link.textContent.slice(1).trim());
+        link.after(button);
+        button.onclick = function () { showLinkPreview(link, button); };
     }
 
     var noteHistory;
     var lastNoteIndex;
+    var readingPositions = new Map();
+    var pendingReadingPosition = null;
+    var currentHeading = '';
+
+    history.scrollRestoration = 'manual';
+
+    function readingKey() { return noteHistory.id + ':' + noteHistory.index; }
+
+    function rememberReadingPosition() {
+        if (currentPath && mode === 'view' && !pendingReadingPosition) {
+            readingPositions.set(readingKey(), window.scrollY);
+        }
+    }
 
     function updateHistoryButtons() {
         btnBack.disabled = noteHistory.index <= 0;
@@ -663,9 +749,14 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         updateHistoryButtons();
     }
 
-    function pushNoteHistory(path) {
+    function pushNoteHistory(path, heading) {
         noteHistory = { id: noteHistory.id, index: noteHistory.index + 1 };
-        history.pushState({ onlineNote: noteHistory }, '', noteUrl(path));
+        Array.from(readingPositions.keys()).forEach(function (key) {
+            if (key.startsWith(noteHistory.id + ':') && Number(key.split(':').pop()) >= noteHistory.index) {
+                readingPositions.delete(key);
+            }
+        });
+        history.pushState({ onlineNote: noteHistory }, '', noteUrl(path, heading));
         lastNoteIndex = noteHistory.index;
         try {
             sessionStorage.setItem('online-note-history:' + noteHistory.id, String(lastNoteIndex));
@@ -673,8 +764,12 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         updateHistoryButtons();
     }
 
-    btnBack.onclick = function () { if (!btnBack.disabled) history.back(); };
-    btnForward.onclick = function () { if (!btnForward.disabled) history.forward(); };
+    function confirmLeavingDraft() {
+        return !isDraftDirty() || window.confirm('当前笔记有未保存的修改。保留草稿并继续浏览？');
+    }
+
+    btnBack.onclick = function () { if (!btnBack.disabled && confirmLeavingDraft()) history.back(); };
+    btnForward.onclick = function () { if (!btnForward.disabled && confirmLeavingDraft()) history.forward(); };
 
     function renderNotePath(path) {
         currentLabel.replaceChildren();
@@ -722,7 +817,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         results.append(li);
     }
 
-    function appendNoteResult(item, showFolder) {
+    function appendNoteResult(item, showFolder, list) {
         var li = document.createElement('li');
         var link = document.createElement('a');
         var title = document.createElement('strong');
@@ -752,8 +847,78 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             noteTitle.focus({ preventScroll: true });
         });
         li.append(link);
-        results.append(li);
+        if (list === starredNotes) {
+            var remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'starred-remove';
+            remove.textContent = '★';
+            remove.title = '取消星标';
+            remove.setAttribute('aria-label', '取消星标：' + item.basename);
+            remove.onclick = function () { setStarred(item.path, false); };
+            li.append(remove);
+        }
+        (list || results).append(li);
     }
+
+    var starredKey = 'note-chain-online:starred-notes';
+    var starredPaths = readStarredPaths();
+
+    function readStarredPaths() {
+        try {
+            var saved = JSON.parse(localStorage.getItem(starredKey) || '[]');
+            if (Array.isArray(saved)) {
+                return new Set(saved.filter(function (path) {
+                    return typeof path === 'string' && path.toLowerCase().endsWith('.md');
+                }));
+            }
+        } catch (_) {}
+        return new Set();
+    }
+
+    function updateStarButton() {
+        var active = starredPaths.has(currentPath);
+        btnStar.classList.toggle('hidden', !currentPath || btnEdit.disabled);
+        btnStar.setAttribute('aria-pressed', String(active));
+        btnStar.textContent = active ? '★' : '☆';
+        btnStar.title = active ? '取消星标' : '添加星标';
+    }
+
+    function updateStarredVisibility() {
+        starredSection.classList.toggle('hidden', !starredPaths.size || !!q.value.trim());
+    }
+
+    function renderStarredNotes() {
+        starredNotes.replaceChildren();
+        starredPaths.forEach(function (path) {
+            var basename = path.slice(path.lastIndexOf('/') + 1, -3);
+            appendNoteResult({ path: path, basename: basename }, true, starredNotes);
+        });
+        updateStarredVisibility();
+        markCurrentResult();
+    }
+
+    function setStarred(path, added) {
+        if (added) starredPaths.add(path);
+        else starredPaths.delete(path);
+        try {
+            localStorage.setItem(starredKey, JSON.stringify(Array.from(starredPaths)));
+        } catch (_) {
+            setMsg('无法保存星标，本次打开页面时仍可使用。', '');
+        }
+        updateStarButton();
+        renderStarredNotes();
+    }
+
+    btnStar.onclick = function () {
+        if (currentPath && !btnEdit.disabled) setStarred(currentPath, !starredPaths.has(currentPath));
+    };
+
+    window.addEventListener('storage', function (event) {
+        if (event.key !== starredKey && event.key !== null) return;
+        starredPaths = readStarredPaths();
+        updateStarButton();
+        renderStarredNotes();
+    });
 
     async function loadFinder(url, renderResults) {
         clearTimeout(searchTimer);
@@ -778,6 +943,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     function search() {
         var term = q.value.trim();
+        updateStarredVisibility();
         var query = term ? '?q=' + encodeURIComponent(term) : '?recent=1';
         return loadFinder('/online/api/search' + query, function (data) {
             var list = data.results || [];
@@ -884,6 +1050,50 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         });
     }
 
+    var headingSelector = 'h1, h2, h3, h4, h5, h6';
+
+    function scrollToNoteTarget(target) {
+        var fold = target.closest('details:not([open])');
+        while (fold) {
+            fold.open = true;
+            fold = fold.parentElement.closest('details:not([open])');
+        }
+        target.scrollIntoView({ block: 'start' });
+    }
+
+    function jumpToHeading(fragment) {
+        var name = fragment;
+        try { name = decodeURIComponent(name); } catch (_) {}
+        var key = name.trim().toLowerCase();
+        var target = Array.from(viewer.querySelectorAll(headingSelector + ', [id], [data-block-id]')).find(function (node) {
+            return [node.id, node.getAttribute('data-heading'), node.getAttribute('data-block-id'),
+                node.matches(headingSelector) ? node.textContent : null].some(function (value) {
+                return value && value.trim().toLowerCase() === key;
+            });
+        });
+        if (target) scrollToNoteTarget(target);
+        else setMsg('找不到笔记中的位置：' + name, 'err');
+    }
+
+    function renderOutline() {
+        var headings = Array.from(viewer.querySelectorAll(headingSelector));
+        var firstLevel = Math.min(...headings.map(function (node) { return Number(node.tagName.slice(1)); }));
+        outlineList.replaceChildren();
+        headings.forEach(function (node) {
+            var title = node.getAttribute('data-heading') || node.textContent.trim();
+            if (!title) return;
+            var item = document.createElement('li');
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = title;
+            button.setAttribute('style', '--outline-depth:' + (Number(node.tagName.slice(1)) - firstLevel));
+            button.onclick = function () { scrollToNoteTarget(node); };
+            item.append(button);
+            outlineList.append(item);
+        });
+        noteOutline.classList.toggle('hidden', !outlineList.childElementCount);
+    }
+
     function applyViewerMarkdownHtml(html, frameIsDone) {
         if (!frameIsDone && isEditableFocusInsideViewer()) {
             return;
@@ -900,6 +1110,15 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 callout.open = previous.open;
             }
         });
+        if (frameIsDone) {
+            renderOutline();
+            if (pendingReadingPosition) {
+                var position = pendingReadingPosition;
+                pendingReadingPosition = null;
+                if (position.scroll !== undefined) window.scrollTo(0, position.scroll);
+                else if (position.heading) jumpToHeading(position.heading);
+            }
+        }
         if (!st) return;
         var tas = viewer.querySelectorAll('textarea');
         var k = Math.min(tas.length, st.vals.length);
@@ -1005,16 +1224,52 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         throw lastErr;
     }
 
-    async function loadNote(path, pushHistory) {
+    var baseNoteContent = '';
+    var drafts = new Map();
+
+    function isDraftDirty() {
+        return !!currentPath && !btnEdit.disabled && editor.value !== baseNoteContent.replace(/\\r\\n?/g, '\\n');
+    }
+
+    function rememberDraft() {
+        if (isDraftDirty()) drafts.set(currentPath, { text: editor.value, base: baseNoteContent });
+        else if (currentPath && !btnEdit.disabled) drafts.delete(currentPath);
+    }
+
+    function updateDraftControls() {
+        btnDiscard.classList.toggle('hidden', mode !== 'edit' || !isDraftDirty());
+    }
+
+    editor.addEventListener('input', function () {
+        rememberDraft();
+        updateDraftControls();
+    });
+    window.addEventListener('beforeunload', function (event) {
+        if (!isDraftDirty() && !drafts.size) return;
+        event.preventDefault();
+        event.returnValue = '';
+    });
+
+    async function loadNote(path, pushHistory, heading, restoreScroll) {
+        heading = heading || '';
+        if (pushHistory && currentPath === path && currentHeading === heading) return;
+        if (pushHistory && !confirmLeavingDraft()) return;
+        rememberDraft();
         setHoveredLink(null);
-        if (pushHistory && new URLSearchParams(location.search).get('note') !== path) {
-            if (currentPath !== path) pushNoteHistory(path);
+        if (pushHistory) {
+            rememberReadingPosition();
+            pushNoteHistory(path, heading);
         }
+        currentHeading = heading;
+        pendingReadingPosition = restoreScroll !== undefined || heading ? { scroll: restoreScroll, heading: heading } : null;
         window.scrollTo(0, 0);
         loadGeneration++;
         var gen = loadGeneration;
         setMsg('');
         currentPath = path;
+        noteOutline.open = false;
+        noteOutline.classList.add('hidden');
+        outlineList.replaceChildren();
         renderNotePath(path);
         noteTitle.textContent = path.split('/').pop().replace(/\\.md$/i, '');
         btnEdit.disabled = true;
@@ -1028,15 +1283,19 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             var data = await res.json();
             if (gen !== loadGeneration) return;
             if (!res.ok) throw new Error(data.error || res.statusText);
-            editor.value = data.content || '';
+            var draft = drafts.get(path);
+            baseNoteContent = draft ? draft.base : data.content || '';
+            editor.value = draft ? draft.text : baseNoteContent;
             btnEdit.disabled = false;
             setMode('view');
+            if (draft) setMsg('已恢复未保存的草稿，可在编辑中继续修改或保存。');
             updateNoteGraph();
         } catch (e) {
             if (gen !== loadGeneration) return;
             viewer.innerHTML = '';
             setMsg('读取失败：' + e.message, 'err');
             currentPath = '';
+            pendingReadingPosition = null;
             renderNotePath('');
             markCurrentResult();
             setMode('none');
@@ -1068,6 +1327,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         search();
     };
     q.addEventListener('input', function () {
+        updateStarredVisibility();
         clearTimeout(searchTimer);
         if (finderRequest) finderRequest.abort();
         searchTimer = setTimeout(search, 200);
@@ -1092,21 +1352,42 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         setMode('edit');
     };
 
+    btnDiscard.onclick = function () {
+        if (!isDraftDirty() || !window.confirm('放弃未保存的修改，并重新读取笔记？')) return;
+        drafts.delete(currentPath);
+        editor.value = baseNoteContent;
+        loadNote(currentPath, false, currentHeading);
+    };
+
     btnSave.onclick = async function () {
-        if (!currentPath) return;
+        if (!currentPath || btnSave.disabled) return;
         setMsg('');
         var savedPath = currentPath;
+        var savedText = editor.value;
+        var savedBase = baseNoteContent;
         var saveGeneration = loadGeneration;
         btnSave.disabled = true;
         try {
             var res = await fetch('/online/api/note', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ path: savedPath, content: editor.value })
+                body: JSON.stringify({ path: savedPath, content: savedText, baseContent: savedBase })
             });
             var data = await res.json().catch(function () { return {}; });
             if (!res.ok) throw new Error(data.error || res.statusText);
-            if (saveGeneration !== loadGeneration) return;
+            var draft = drafts.get(savedPath);
+            if (draft && draft.base === savedBase) {
+                if (draft.text === savedText) drafts.delete(savedPath);
+                else draft.base = savedText;
+            }
+            if (savedPath !== currentPath || baseNoteContent !== savedBase || btnEdit.disabled) return;
+            baseNoteContent = savedText;
+            rememberDraft();
+            updateDraftControls();
+            if (isDraftDirty() || saveGeneration !== loadGeneration) {
+                setMsg(isDraftDirty() ? '已保存先前的版本，后续修改仍待保存。' : '已保存', 'ok');
+                return;
+            }
             setMsg('已保存', 'ok');
             setMode('view');
             updateNoteGraph();
@@ -1161,8 +1442,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         linkPreview.setAttribute('style', '--preview-x:' + left + 'px;--preview-y:' + top + 'px');
     }
 
-    async function showLinkPreview(link) {
+    async function showLinkPreview(link, trigger) {
         if (!link.isConnected) return;
+        hideLinkPreview();
         var request = new AbortController();
         hoverRequest = request;
         var signal = request.signal;
@@ -1171,7 +1453,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         linkPreviewBody.textContent = '正在加载笔记…';
         linkPreview.classList.remove('hidden');
         linkPreview.scrollTop = 0;
-        placeLinkPreview(link);
+        placeLinkPreview(trigger || link);
         try {
             var note = await fetch('/online/api/note?path=' + encodeURIComponent(path), { signal: signal });
             if (!note.ok) throw new Error('无法读取笔记');
@@ -1184,12 +1466,12 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 var parsed = new DOMParser().parseFromString(html, 'text/html');
                 content.append(...parsed.body.childNodes);
                 linkPreviewBody.replaceChildren(content);
-                placeLinkPreview(link);
+                placeLinkPreview(trigger || link);
             }, function () { return !signal.aborted; }, signal);
         } catch (error) {
             if (signal.aborted) return;
             linkPreviewBody.textContent = error.message || '无法预览笔记';
-            placeLinkPreview(link);
+            placeLinkPreview(trigger || link);
         }
     }
 
@@ -1202,7 +1484,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     document.addEventListener('pointerover', function (event) {
         if (event.pointerType !== 'mouse' || !linkPreview.classList.contains('hidden')) return;
         ctrlHeld = event.ctrlKey;
-        var link = event.target.closest('#viewer a[data-nc-preview-path], #results a[data-nc-preview-path], #noteGraph a[data-nc-preview-path]');
+        var link = event.target.closest('#viewer a[data-nc-preview-path], #results a[data-nc-preview-path], #starredNotes a[data-nc-preview-path], #noteGraph a[data-nc-preview-path]');
         if (link !== hoveredLink || !ctrlHeld) setHoveredLink(link);
     });
 
@@ -1339,24 +1621,29 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var a = t.closest('a.internal-link');
         if (!a || !currentPath) return;
         e.preventDefault();
-        var href = a.getAttribute('href') || '';
+        var href = a.getAttribute('data-href') || a.getAttribute('href') || '';
         if (!href) return;
+        if (a.dataset.ncPreviewPath) {
+            var separator = href.indexOf('#');
+            loadNote(a.dataset.ncPreviewPath, true, separator < 0 ? '' : href.slice(separator + 1));
+            return;
+        }
         var from = currentPath;
         var generation = loadGeneration;
         fetch('/online/api/resolve-link?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(href))
             .then(async function (res) {
                 var data = await res.json();
                 if (!res.ok || !data.path) throw new Error(data.error || '找不到链接的笔记');
-                if (generation === loadGeneration) loadNote(data.path, true);
+                if (generation === loadGeneration) loadNote(data.path, true, data.heading);
             })
             .catch(function (err) {
                 if (generation === loadGeneration) setMsg(err.message, 'err');
             });
     });
 
-    async function goHomeNote(pushHistory) {
+    async function goHomeNote(pushHistory, restoreScroll) {
         if (!homeEntryQuery) return;
-        var generation = ++loadGeneration;
+        var generation = loadGeneration;
         try {
             if (!homeEntryPath) {
                 var res = await fetch('/online/api/resolve-note?name=' + encodeURIComponent(homeEntryQuery));
@@ -1364,7 +1651,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 if (!res.ok || !data.path) throw new Error(data.error || '找不到入口笔记');
                 homeEntryPath = data.path;
             }
-            if (generation === loadGeneration) loadNote(homeEntryPath, pushHistory);
+            if (generation === loadGeneration) loadNote(homeEntryPath, pushHistory, '', restoreScroll);
         } catch (err) {
             if (generation === loadGeneration) setMsg(err.message, 'err');
         }
@@ -1381,13 +1668,17 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     if ((bootFilename && bootFilename.trim()) || (selectedNote && narrowScreen.matches)) {
         setFinderCollapsed(true);
     }
-    if (selectedNote) loadNote(selectedNote);
+    if (selectedNote) loadNote(selectedNote, false, bootParams.get('heading'));
     else goHomeNote(false);
     q.value = bootParams.get('query') || '';
+    renderStarredNotes();
     search();
 
     window.addEventListener('popstate', function () {
-        var path = new URLSearchParams(location.search).get('note');
+        rememberReadingPosition();
+        rememberDraft();
+        var params = new URLSearchParams(location.search);
+        var path = params.get('note');
         var entry = history.state && history.state.onlineNote;
         if (entry && entry.id === noteHistory.id) {
             noteHistory = entry;
@@ -1395,11 +1686,14 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         } else {
             initNoteHistory(!!(path || homeEntryQuery));
         }
-        if (path) loadNote(path);
-        else if (homeEntryQuery) goHomeNote(false);
+        var scroll = readingPositions.get(readingKey());
+        if (path) loadNote(path, false, params.get('heading'), scroll);
+        else if (homeEntryQuery) goHomeNote(false, scroll);
         else {
             loadGeneration++;
+            pendingReadingPosition = null;
             currentPath = '';
+            noteOutline.classList.add('hidden');
             renderNotePath('');
             setMsg('');
             markCurrentResult();
