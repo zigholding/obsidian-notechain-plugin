@@ -43,6 +43,11 @@ jobs:
           tag="${GITHUB_REF#refs/tags/}"
           notes_file="$(mktemp)"
           git tag -l --format='%(contents)' "$tag" | tr -d '\r' > "$notes_file"
+          release_flags=(--draft)
+          if [ "$(git interpret-trailers --parse < "$notes_file" | grep -Fx 'Release-Visibility: public')" ]; then
+            release_flags=()
+            sed -i '/^Release-Visibility: public$/d' "$notes_file"
+          fi
           first="$(sed -n '1p' "$notes_file")"
           rest="$(tail -n +2 "$notes_file" | sed '/^$/d')"
 
@@ -50,12 +55,12 @@ jobs:
             gh release create "$tag" \
               --title="$tag" \
               --generate-notes \
-              --draft \
+              "${release_flags[@]}" \
               main.js manifest.json styles.css
           else
             gh release create "$tag" \
               --title="$tag" \
               --notes-file "$notes_file" \
-              --draft \
+              "${release_flags[@]}" \
               main.js manifest.json styles.css
           fi
