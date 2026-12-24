@@ -20,6 +20,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .topbar { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); }
         .topbar-inner, .layout { width: min(100% - 2rem, 82rem); margin-inline: auto; }
         .topbar-inner { min-height: 4rem; display: flex; align-items: center; gap: 0.6rem; }
+        .topbar-action { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; }
+        .topbar-icon { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
         .note-outline { position: fixed; z-index: 3; inset-inline-end: max(1rem, env(safe-area-inset-right)); bottom: max(1rem, env(safe-area-inset-bottom)); }
         .note-outline summary, .note-outline ol {
             background: var(--surface);
@@ -56,6 +58,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .layout.collapsed { grid-template-columns: minmax(0, 1fr); }
         .finder { position: sticky; top: 5.5rem; display: flex; flex-direction: column; max-height: calc(100dvh - 6.5rem); }
         .collapsed .finder { display: none; }
+        .finder-backdrop, .finder-drawer-header { display: none; }
         .row, .toolbar { display: flex; gap: 0.5rem; align-items: center; }
         .toolbar { margin-bottom: 1rem; }
         .toolbar:not(:has(:not(.hidden))) { display: none; }
@@ -146,9 +149,24 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .graph-link-list ul { margin: 0; padding-inline-start: 1rem; }
         .graph-link-list a { display: block; padding-block: 0.18rem; color: inherit; overflow-wrap: anywhere; }
         @media (max-width: 700px) {
+            .topbar-inner { width: calc(100% - 1rem); min-height: 0; padding-block: 0.35rem; flex-wrap: wrap; gap: 0.25rem; }
+            #btnStar, .note-history button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; }
+            .topbar-inner .current { order: 1; flex: 1 0 100%; }
+            .topbar-inner .current:empty { display: none; }
             .layout { grid-template-columns: minmax(0, 1fr); padding-top: 1rem; }
-            .finder { position: static; max-height: none; }
-            #results { max-height: 38dvh; }
+            .finder {
+                position: fixed; z-index: 6; inset-block: 0; inset-inline-start: 0;
+                width: min(23rem, calc(100vw - 2.25rem)); max-height: none; overflow-y: auto;
+                padding: max(0.8rem, env(safe-area-inset-top)) 0.85rem max(0.8rem, env(safe-area-inset-bottom));
+                background: var(--surface); border-inline-end: 1px solid var(--line); box-shadow: 0 0 2rem #141e1940;
+                overscroll-behavior: contain;
+            }
+            .finder-drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; }
+            .finder-drawer-header button { width: 2.5rem; height: 2.5rem; padding: 0; font-size: 1.25rem; }
+            .layout:not(.collapsed) .finder-backdrop { display: block; position: fixed; z-index: 5; inset: 0; background: #11191465; }
+            body:has(.layout:not(.collapsed)) { overflow: hidden; }
+            body:has(.layout:not(.collapsed)) #linkPreview { z-index: 7; }
+            #results { max-height: none; min-height: 0; }
         }
         /* 在线预览：结构由 MarkdownRenderer 生成，样式接近 Obsidian 阅读视图 */
         :is(#viewer, #linkPreviewBody).obsidian-online-render {
@@ -267,24 +285,37 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     </style>
 </head>
 <body>
-    <header class="topbar">
+    <header id="onlineTopbar" class="topbar">
         <div class="topbar-inner">
             <nav class="note-history" aria-label="笔记浏览历史">
                 <button type="button" id="btnBack" title="返回前一篇笔记" aria-label="返回前一篇笔记" disabled>←</button>
                 <button type="button" id="btnForward" title="前进到下一篇笔记" aria-label="前进到下一篇笔记" disabled>→</button>
             </nav>
-            <button type="button" id="btnToggleFinder" aria-expanded="true" aria-controls="finder">笔记</button>
-            <button type="button" id="btnHome" class="hidden">入口笔记</button>
+            <button type="button" id="btnToggleFinder" class="topbar-action" aria-label="笔记" title="笔记" aria-expanded="true" aria-controls="finder">
+                <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>
+            </button>
+            <button type="button" id="btnHome" class="topbar-action hidden" aria-label="入口笔记" title="入口笔记">
+                <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/></svg>
+            </button>
             <nav class="current" id="currentLabel" aria-label="笔记路径"></nav>
             <button type="button" id="btnStar" class="hidden" aria-label="星标笔记" aria-pressed="false" title="添加星标">☆</button>
-            <button type="button" id="btnToggleGraph" class="hidden" aria-expanded="false" aria-controls="noteGraph">图谱</button>
-            <button type="button" id="btnEdit" class="hidden">编辑</button>
+            <button type="button" id="btnToggleGraph" class="topbar-action hidden" aria-label="图谱" title="图谱" aria-expanded="false" aria-controls="noteGraph">
+                <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 11 8-5m-8 7 8 5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/></svg>
+            </button>
+            <button type="button" id="btnEdit" class="topbar-action hidden" aria-label="编辑" title="编辑">
+                <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg>
+            </button>
         </div>
     </header>
     <div id="layout" class="layout">
+        <div id="finderBackdrop" class="finder-backdrop" aria-hidden="true"></div>
         <aside id="finder" class="finder" aria-label="浏览笔记">
+            <div class="finder-drawer-header">
+                <strong>笔记</strong>
+                <button type="button" id="btnCloseFinder" aria-label="关闭笔记侧栏">×</button>
+            </div>
             <form id="searchForm" class="row" role="search">
-                <input type="search" id="q" aria-label="搜索笔记" placeholder="搜索标题或路径" autocomplete="off">
+                <input type="search" id="q" aria-label="搜索笔记" aria-keyshortcuts="Control+K Meta+K" title="搜索笔记（Ctrl+K / ⌘K）" placeholder="搜索标题或路径" autocomplete="off">
                 <button type="submit">搜索</button>
             </form>
             <section id="starredSection" class="hidden" aria-labelledby="starredTitle">
@@ -294,7 +325,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <p id="resultStatus" role="status" tabindex="-1"></p>
             <ul id="results" aria-label="目录和笔记列表"></ul>
         </aside>
-        <main class="panel">
+        <main id="readerPanel" class="panel">
             <p id="emptyNote">从列表选择一篇笔记，或搜索标题和路径。</p>
             <h1 id="noteTitle" class="hidden" tabindex="-1"></h1>
             <div class="toolbar">
@@ -339,6 +370,11 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var btnBack = document.getElementById('btnBack');
     var btnForward = document.getElementById('btnForward');
     var btnToggleFinder = document.getElementById('btnToggleFinder');
+    var finder = document.getElementById('finder');
+    var btnCloseFinder = document.getElementById('btnCloseFinder');
+    var finderBackdrop = document.getElementById('finderBackdrop');
+    var onlineTopbar = document.getElementById('onlineTopbar');
+    var readerPanel = document.getElementById('readerPanel');
     var q = document.getElementById('q');
     var searchForm = document.getElementById('searchForm');
     var resultStatus = document.getElementById('resultStatus');
@@ -401,13 +437,48 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     function setFinderCollapsed(collapsed) {
         layout.classList.toggle('collapsed', collapsed);
         btnToggleFinder.setAttribute('aria-expanded', String(!collapsed));
+        var drawerOpen = narrowScreen.matches && !collapsed;
+        onlineTopbar.inert = drawerOpen;
+        readerPanel.inert = drawerOpen;
+        noteGraph.inert = drawerOpen;
+        if (drawerOpen) {
+            finder.setAttribute('role', 'dialog');
+            finder.setAttribute('aria-modal', 'true');
+        } else {
+            finder.removeAttribute('role');
+            finder.removeAttribute('aria-modal');
+        }
     }
 
     btnToggleFinder.onclick = function () {
         var opening = layout.classList.contains('collapsed');
         setFinderCollapsed(!opening);
-        if (opening) q.focus();
+        if (opening) (narrowScreen.matches ? btnCloseFinder : q).focus({ preventScroll: true });
     };
+
+    window.addEventListener('keydown', function (event) {
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+            (!event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== 'k') return;
+        event.preventDefault();
+        setFinderCollapsed(false);
+        q.focus({ preventScroll: true });
+        q.select();
+    });
+
+    function closeFinderDrawer() {
+        if (!narrowScreen.matches || layout.classList.contains('collapsed')) return;
+        setFinderCollapsed(true);
+        btnToggleFinder.focus({ preventScroll: true });
+    }
+
+    btnCloseFinder.onclick = closeFinderDrawer;
+    finderBackdrop.onclick = closeFinderDrawer;
+    narrowScreen.addEventListener('change', function () {
+        setFinderCollapsed(layout.classList.contains('collapsed'));
+    });
+    finder.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closeFinderDrawer();
+    });
 
     function setMsg(text, kind) {
         msg.textContent = text || '';
@@ -1773,9 +1844,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     btnHome.classList.toggle('hidden', !homeEntryQuery);
     var selectedNote = bootParams.get('note');
     initNoteHistory(!!(selectedNote || homeEntryQuery));
-    if ((bootFilename && bootFilename.trim()) || (selectedNote && narrowScreen.matches)) {
-        setFinderCollapsed(true);
-    }
+    setFinderCollapsed(!!(bootFilename?.trim() || (narrowScreen.matches && (selectedNote || homeEntryQuery))));
     if (selectedNote) loadNote(selectedNote, false, bootParams.get('heading'));
     else goHomeNote(false);
     q.value = bootParams.get('query') || '';
