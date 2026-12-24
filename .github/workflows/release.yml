@@ -72,9 +72,10 @@ jobs:
           notes_file="$(mktemp)"
           git tag -l --format='%(contents)' "$tag" | tr -d '\r' > "$notes_file"
           release_flags=(--draft)
-          if [ "$(git interpret-trailers --parse < "$notes_file" | grep -Fx 'Release-Visibility: public')" ]; then
+          trailers="$(git interpret-trailers --parse < "$notes_file")"
+          if grep -Fxq 'Release-Visibility: public' <<< "$trailers"; then
             release_flags=()
-            sed -i '/^Release-Visibility: public$/d' "$notes_file"
+            sed -i '/^Release-Visibility: public$/d; /^Release-Assets: replace$/d' "$notes_file"
           fi
           if [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ -f "docs/releases/$tag.md" ]; then
             cp "docs/releases/$tag.md" "$notes_file"
@@ -87,6 +88,9 @@ jobs:
               --jq '.[] | [.tag_name, (.id | tostring)] | @tsv' \
               | awk -F '\t' -v tag="$tag" '$1 == tag { print $2 }')"
             if [ -n "$release_id" ]; then
+              if [[ "$GITHUB_REF" == refs/tags/* ]] && grep -Fxq 'Release-Assets: replace' <<< "$trailers"; then
+                gh release upload "$tag" --clobber main.js manifest.json styles.css
+              fi
               assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.assets[].name')"
               for asset in main.js manifest.json styles.css; do
                 grep -Fxq "$asset" <<< "$assets"

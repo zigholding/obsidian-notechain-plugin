@@ -85,6 +85,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .path { display: block; font-size: 0.75rem; color: var(--muted); }
         .panel { width: 100%; max-width: 58rem; justify-self: center; min-width: 0; min-height: 14rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); padding: clamp(1rem, 4vw, 3rem); }
         #noteTitle { margin: 0 0 1rem; font-size: clamp(1.55rem, 3vw, 2.5rem); line-height: 1.2; overflow-wrap: anywhere; }
+        .reader-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.65rem; }
+        #btnDownloadHtml { flex: none; padding: 0.35rem 0.6rem; font-size: 0.8rem; }
+        .exported-note { margin: 1rem auto; width: min(100% - 2rem, 58rem); }
         #emptyNote { color: var(--muted); }
         .note-graph {
             position: sticky; top: 5.5rem; min-width: 0; max-height: calc(100dvh - 6.5rem); overflow: auto;
@@ -327,7 +330,10 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         </aside>
         <main id="readerPanel" class="panel">
             <p id="emptyNote">从列表选择一篇笔记，或搜索标题和路径。</p>
-            <h1 id="noteTitle" class="hidden" tabindex="-1"></h1>
+            <div class="reader-heading">
+                <h1 id="noteTitle" class="hidden" tabindex="-1"></h1>
+                <button type="button" id="btnDownloadHtml" class="hidden" title="下载当前笔记为 HTML" disabled>下载 HTML</button>
+            </div>
             <div class="toolbar">
                 <button type="button" class="hidden" id="btnView">查看</button>
                 <button type="button" class="primary hidden" id="btnSave">保存</button>
@@ -379,6 +385,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var searchForm = document.getElementById('searchForm');
     var resultStatus = document.getElementById('resultStatus');
     var noteTitle = document.getElementById('noteTitle');
+    var btnDownloadHtml = document.getElementById('btnDownloadHtml');
     var noteOutline = document.getElementById('noteOutline');
     var outlineList = document.getElementById('outlineList');
     var outlineSummary = noteOutline.querySelector('summary');
@@ -487,6 +494,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     function setMode(m) {
         mode = m;
+        btnDownloadHtml.classList.toggle('hidden', m !== 'view');
         updateStarButton();
         updateDraftControls();
         noteOutline.classList.toggle('hidden', m !== 'view' || !outlineList.childElementCount);
@@ -525,6 +533,119 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         else url.searchParams.delete('heading');
         return url;
     }
+
+    var downloadPending = false;
+
+    async function readExportMedia(value, embedded) {
+        if (/^data:(image|audio|video)[/]/i.test(value)) return value;
+        var url;
+        try { url = new URL(value, location.href); } catch (_) { return ''; }
+        if (url.origin !== location.origin || url.pathname !== '/online/api/media') return '';
+        if (!embedded.has(url.href)) {
+            embedded.set(url.href, (async function () {
+                try {
+                    var response = await fetch(url.href);
+                    if (!response.ok) return '';
+                    var blob = await response.blob();
+                    if (!/^(image|audio|video)[/]/i.test(blob.type)) return '';
+                    return await new Promise(function (resolve, reject) {
+                        var reader = new FileReader();
+                        reader.onload = function () { resolve(reader.result); };
+                        reader.onerror = function () { reject(reader.error); };
+                        reader.readAsDataURL(blob);
+                    });
+                } catch (_) {
+                    return '';
+                }
+            })());
+        }
+        return embedded.get(url.href);
+    }
+
+    async function downloadNoteHtml() {
+        var title = noteTitle.textContent;
+        var exported = document.implementation.createHTMLDocument(title);
+        exported.documentElement.lang = document.documentElement.lang;
+        var charset = exported.createElement('meta');
+        charset.setAttribute('charset', 'utf-8');
+        exported.head.prepend(charset);
+        var viewport = exported.createElement('meta');
+        viewport.name = 'viewport';
+        viewport.content = 'width=device-width, initial-scale=1';
+        var policy = exported.createElement('meta');
+        policy.httpEquiv = 'Content-Security-Policy';
+        policy.content = "default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'";
+        exported.head.append(viewport, policy, document.head.querySelector('style').cloneNode(true));
+
+        var article = exported.createElement('main');
+        article.className = 'panel exported-note';
+        var heading = noteTitle.cloneNode(true);
+        var body = viewer.cloneNode(true);
+        body.querySelectorAll('script, style, base, link, meta, iframe, object, embed, .online-frontmatter, pre.frontmatter, .frontmatter-container, .metadata-container, .online-copy, .touch-note-preview, [data-nc-online-fname]').forEach(function (node) {
+            node.remove();
+        });
+        var embedded = new Map();
+        var mediaJobs = [];
+        var omittedMedia = false;
+        body.querySelectorAll('*').forEach(function (node) {
+            if (node.matches('a.internal-link, a[data-nc-preview-path]')) {
+                node.querySelectorAll('.note-preview-icon').forEach(function (icon) { icon.remove(); });
+                node.replaceWith(...node.childNodes);
+                return;
+            }
+            if (node.matches('img, video, audio, source')) {
+                var source = node.getAttribute('src') || node.getAttribute('data-src');
+                if (source) queueMedia(node, 'src', source);
+                var poster = node.getAttribute('poster');
+                if (poster) queueMedia(node, 'poster', poster);
+            }
+            Array.from(node.attributes).forEach(function (attr) {
+                if (/^on/i.test(attr.name) || (attr.name.startsWith('data-') && attr.name !== 'data-language') ||
+                    ['src', 'srcset', 'poster', 'background', 'ping', 'action', 'formaction', 'xlink:href'].includes(attr.name) ||
+                    (attr.name === 'style' && /url\\s*\\(/i.test(attr.value))) node.removeAttribute(attr.name);
+                if (attr.name !== 'href' || attr.value.startsWith('#')) return;
+                try {
+                    var external = new URL(attr.value);
+                    if (/^https?:$/.test(external.protocol) && external.hostname !== location.hostname) return;
+                } catch (_) {}
+                node.removeAttribute('href');
+            });
+        });
+        function queueMedia(node, attribute, value) {
+            mediaJobs.push(readExportMedia(value, embedded).then(function (dataUrl) {
+                if (dataUrl) node.setAttribute(attribute, dataUrl);
+                else omittedMedia = true;
+            }));
+        }
+        await Promise.all(mediaJobs);
+        article.append(heading, body);
+        exported.body.append(article);
+
+        var blob = new Blob(['\uFEFF', '<!doctype html>', exported.documentElement.outerHTML], { type: 'text/html;charset=utf-8' });
+        var downloadUrl = URL.createObjectURL(blob);
+        var link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = title + '.html';
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(downloadUrl); }, 1000);
+        if (omittedMedia) setMsg('HTML 已下载，无法嵌入的媒体已省略。', '');
+    }
+
+    btnDownloadHtml.onclick = async function () {
+        if (!currentPath || mode !== 'view' || btnDownloadHtml.disabled || downloadPending) return;
+        downloadPending = true;
+        btnDownloadHtml.setAttribute('aria-busy', 'true');
+        try {
+            await downloadNoteHtml();
+        } catch (_) {
+            setMsg('HTML 下载失败。', 'err');
+        } finally {
+            downloadPending = false;
+            btnDownloadHtml.removeAttribute('aria-busy');
+        }
+    };
 
     var graphPoints = [];
     var graphScale = 1;
@@ -1277,6 +1398,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             }
         });
         if (frameIsDone) {
+            btnDownloadHtml.disabled = false;
             renderOutline();
             if (pendingReadingPosition) {
                 var position = pendingReadingPosition;
@@ -1368,6 +1490,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     }
 
     async function renderPreview(path, markdown, gen) {
+        btnDownloadHtml.disabled = true;
         var maxAttempts = 3;
         var lastErr;
         for (var a = 0; a < maxAttempts; a++) {
@@ -1433,6 +1556,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var gen = loadGeneration;
         setMsg('');
         currentPath = path;
+        btnDownloadHtml.disabled = true;
         noteOutline.open = false;
         noteOutline.classList.add('hidden');
         outlineList.replaceChildren();

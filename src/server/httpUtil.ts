@@ -4,19 +4,9 @@ import { lazyDesktopNodeOrThrow, type NodeFsModule } from '../obsidian-app';
 const nodeFs = lazyDesktopNodeOrThrow<NodeFsModule>('fs');
 
 /** 读取 HTTP 请求体（Node IncomingMessage） */
-export function readHttpBody(req: HttpReq): Promise<string> {
-    return new Promise((resolve, reject) => {
-        let body = '';
-        req.on('data', (chunk: Buffer | string) => {
-            body += chunk.toString();
-        });
-        req.on('end', () => {
-            resolve(body);
-        });
-        req.on('error', (error: Error) => {
-            reject(error);
-        });
-    });
+export async function readHttpBody(req: HttpReq): Promise<string> {
+    const body = await readHttpBodyBuffer(req);
+    return body.toString('utf8');
 }
 
 /** 读取 HTTP 请求体为 Buffer */
