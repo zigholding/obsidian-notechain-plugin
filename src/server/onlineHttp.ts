@@ -5,7 +5,7 @@ import { injectHtmlBase, isHtmlExtension, OnlineVaultMediaService, queryString }
 import { OnlineMarkdownRenderService } from './onlineMarkdownRender';
 import type { HttpReq, HttpRes, ParsedReqUrl } from '../http-types';
 import { parseJsonRecord } from '../http-types';
-import { noteChainPlugin, obsidianApp } from '../obsidian-app';
+import { getBacklinksForFile, noteChainPlugin, obsidianApp } from '../obsidian-app';
 import { errorMessage, isRecord, isThenable } from '../ts-helpers';
 
 type MockTextarea = {
@@ -133,6 +133,34 @@ export class OnlineHttpHandlers {
             || order.compare(a.basename, b.basename) || order.compare(a.path, b.path));
         res.writeHead(200, headers);
         res.end(JSON.stringify({ path: folder.path, parent: folder.parent?.path ?? null, folders, results: notes }));
+    }
+
+    handleOnlineGraph(res: HttpRes, parsedUrl: ParsedReqUrl) {
+        const file = this.vault.resolveOnlineMarkdownFile(queryString(parsedUrl, 'path'));
+        const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
+        if (!file) {
+            res.writeHead(404, headers);
+            res.end(JSON.stringify({ error: '找不到笔记' }));
+            return;
+        }
+        const links = this.app.metadataCache.resolvedLinks;
+        const backlinks = getBacklinksForFile(this.app, file)?.data;
+        const inbound = backlinks
+            ? Array.from(backlinks, ([path]) => path)
+            : Object.keys(links).filter(source => links[source][file.path] > 0);
+        const outbound = Object.keys(links[file.path] ?? {});
+        const order = new Intl.Collator('zh-CN', { numeric: true });
+        const nodes = (paths: string[]) => Array.from(new Set(paths))
+            .map(path => this.app.vault.getFileByPath(path))
+            .filter((note): note is TFile => note?.extension === 'md')
+            .map(note => ({ path: note.path, basename: note.basename }))
+            .sort((a, b) => order.compare(a.basename, b.basename) || order.compare(a.path, b.path));
+        res.writeHead(200, headers);
+        res.end(JSON.stringify({
+            note: { path: file.path, basename: file.basename },
+            inbound: nodes(inbound),
+            outbound: nodes(outbound),
+        }));
     }
 
     async handleOnlineSearch(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {

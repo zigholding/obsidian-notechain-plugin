@@ -35,7 +35,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         input[type="search"], button { font: inherit; border-radius: 0.55rem; border: 1px solid var(--line); }
         input[type="search"] { flex: 1; min-width: 0; width: 100%; padding: 0.55rem 0.7rem; background: var(--surface); color: inherit; }
         button { padding: 0.45rem 0.75rem; cursor: pointer; color: inherit; background: var(--surface); }
-        button:hover, #results a:hover, #results a[aria-current="page"], #btnToggleFinder[aria-expanded="true"] { background: var(--selected); }
+        button:hover, #results a:hover, #results a[aria-current="page"], #btnToggleFinder[aria-expanded="true"], #btnToggleGraph[aria-expanded="true"] { background: var(--selected); }
         button.primary { background: #256043; color: white; border-color: transparent; }
         button:disabled { opacity: 0.55; cursor: not-allowed; }
         :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -48,6 +48,68 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .panel { width: 100%; max-width: 58rem; justify-self: center; min-width: 0; min-height: 14rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); padding: clamp(1rem, 4vw, 3rem); }
         #noteTitle { margin: 0 0 1rem; font-size: clamp(1.55rem, 3vw, 2.5rem); line-height: 1.2; overflow-wrap: anywhere; }
         #emptyNote { color: var(--muted); }
+        .note-graph {
+            position: sticky; top: 5.5rem; min-width: 0; max-height: calc(100dvh - 6.5rem); overflow: auto;
+            border: 1px solid var(--line); border-radius: 0.65rem; background: var(--surface);
+            --graph-inbound: #2563a8; --graph-outbound: #9c4a10; --graph-reciprocal: #7848a2;
+        }
+        @media (prefers-color-scheme: dark) {
+            .note-graph { --graph-inbound: #8bc5ff; --graph-outbound: #ffb871; --graph-reciprocal: #d8afff; }
+        }
+        .note-graph-title { margin: 0; padding: 0.55rem 0.8rem; color: var(--accent); font-size: 1rem; }
+        @media (min-width: 1000px) {
+            .layout:has(.note-graph:not(.hidden)) { grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr) minmax(12rem, 16rem); }
+            .layout.collapsed:has(.note-graph:not(.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(12rem, 16rem); }
+        }
+        @media (max-width: 999px) {
+            .note-graph {
+                position: fixed; z-index: 2; inset: 4.75rem 1rem auto auto;
+                width: min(17rem, calc(100% - 2rem)); box-shadow: 0 0.6rem 2rem #141e1930;
+            }
+        }
+        .note-graph.expanded {
+            position: fixed; z-index: 3; inset: 4.75rem 1rem auto auto;
+            width: min(54rem, calc(100% - 2rem)); box-shadow: 0 0.6rem 2rem #141e1940;
+        }
+        .note-graph.expanded .graph-map { height: min(40rem, 72dvh); }
+        .graph-status { margin: 0; padding: 0 0.8rem 0.65rem; color: var(--muted); font-size: 0.85rem; }
+        .graph-status:empty { display: none; }
+        .graph-tools { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem; padding: 0 0.6rem 0.55rem; }
+        .graph-tools span { font-size: 0.75rem; color: var(--muted); }
+        .graph-tools button { padding: 0.2rem 0.45rem; font-size: 0.75rem; }
+        .graph-map {
+            position: relative; height: min(23rem, 64dvh); overflow: hidden; border-top: 1px solid var(--line);
+            background: var(--background); cursor: grab; touch-action: none; user-select: none;
+            --graph-edge: light-dark(#687e71, #98b2a3);
+        }
+        .graph-map.dragging { cursor: grabbing; }
+        .graph-edges, .graph-nodes { position: absolute; inset: 0; pointer-events: none; }
+        .graph-node {
+            position: absolute; width: 128px; height: 34px; transform: translate(-50%, -7px);
+            display: grid; grid-template-rows: 14px 1fr; justify-items: center; gap: 2px;
+            color: var(--ink); text-decoration: none; font-size: 13px; line-height: 1.2;
+        }
+        a.graph-node > * { pointer-events: auto; }
+        .graph-dot { align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--graph-edge); }
+        .graph-node-label {
+            align-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+            padding: 1px 3px; background: var(--background); border-radius: 0.2rem;
+        }
+        .graph-node.label-above .graph-node-label { position: absolute; bottom: 100%; }
+        .graph-current .graph-dot, a.graph-node:hover .graph-dot, a.graph-node:focus-visible .graph-dot { background: var(--accent); }
+        .graph-current .graph-dot { width: 14px; height: 14px; }
+        .graph-current .graph-node-label { font-weight: 700; }
+        .graph-node.label-hidden .graph-node-label { opacity: 0; pointer-events: none; }
+        .graph-node:hover, .graph-node:focus-visible { z-index: 1; }
+        a.graph-node.label-hidden:hover .graph-node-label, a.graph-node.label-hidden:focus-visible .graph-node-label {
+            opacity: 1; pointer-events: auto;
+        }
+        a.graph-node:hover .graph-node-label, a.graph-node:focus-visible .graph-node-label { background: var(--selected); color: var(--accent); }
+        .graph-link-list { border-top: 1px solid var(--line); padding: 0.55rem 0.8rem; font-size: 0.85rem; }
+        .graph-link-list summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+        .graph-link-list h3 { font-size: inherit; margin: 0.65rem 0 0.25rem; }
+        .graph-link-list ul { margin: 0; padding-inline-start: 1rem; }
+        .graph-link-list a { display: block; padding-block: 0.18rem; color: inherit; overflow-wrap: anywhere; }
         @media (max-width: 700px) {
             .layout { grid-template-columns: minmax(0, 1fr); padding-top: 1rem; }
             .finder { position: static; }
@@ -124,7 +186,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         .msg.ok { color: #2a7; }
         .hidden { display: none !important; }
         #linkPreview {
-            position: fixed; z-index: 3; left: var(--preview-x); top: var(--preview-y);
+            position: fixed; z-index: 4; left: var(--preview-x); top: var(--preview-y);
             width: min(27rem, calc(100vw - 1rem)); max-height: min(23rem, 55vh);
             overflow: auto; overscroll-behavior: contain; padding: 0.85rem 1rem;
             border: 1px solid var(--line); border-radius: 0.8rem; background: var(--surface);
@@ -144,6 +206,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <button type="button" id="btnToggleFinder" aria-expanded="true" aria-controls="finder">笔记</button>
             <button type="button" id="btnHome" class="hidden">入口笔记</button>
             <nav class="current" id="currentLabel" aria-label="笔记路径"></nav>
+            <button type="button" id="btnToggleGraph" class="hidden" aria-expanded="false" aria-controls="noteGraph">图谱</button>
             <button type="button" id="btnEdit" class="hidden">编辑</button>
         </div>
     </header>
@@ -168,6 +231,23 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <label for="editor" class="hidden">Markdown 正文</label>
             <textarea id="editor" class="hidden" spellcheck="false"></textarea>
         </main>
+        <aside class="note-graph hidden" id="noteGraph" aria-labelledby="noteGraphTitle">
+            <h2 class="note-graph-title" id="noteGraphTitle">图谱</h2>
+            <p class="graph-status" id="graphStatus" role="status"></p>
+            <div id="graphTools" class="graph-tools hidden">
+                <button type="button" id="btnExpandGraph" aria-expanded="false">放大</button>
+                <span>滚轮缩放</span>
+                <button type="button" id="btnResetGraph">重置</button>
+            </div>
+            <div id="graphMap" class="graph-map hidden" role="group" aria-label="笔记链接图谱">
+                <canvas id="graphEdges" class="graph-edges" aria-hidden="true"></canvas>
+                <div id="graphNodes" class="graph-nodes"></div>
+            </div>
+            <details id="graphLinkList" class="graph-link-list hidden">
+                <summary id="graphLinkSummary">链接列表</summary>
+                <div id="graphLinks"></div>
+            </details>
+        </aside>
     </div>
     <aside id="linkPreview" class="hidden" aria-labelledby="linkPreviewTitle">
         <h2 id="linkPreviewTitle"></h2>
@@ -184,6 +264,20 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var resultStatus = document.getElementById('resultStatus');
     var noteTitle = document.getElementById('noteTitle');
     var emptyNote = document.getElementById('emptyNote');
+    var btnToggleGraph = document.getElementById('btnToggleGraph');
+    var noteGraph = document.getElementById('noteGraph');
+    var graphStatus = document.getElementById('graphStatus');
+    var graphMap = document.getElementById('graphMap');
+    var graphTools = document.getElementById('graphTools');
+    var graphEdges = document.getElementById('graphEdges');
+    var graphNodes = document.getElementById('graphNodes');
+    var btnResetGraph = document.getElementById('btnResetGraph');
+    var btnExpandGraph = document.getElementById('btnExpandGraph');
+    var graphLinkList = document.getElementById('graphLinkList');
+    var graphLinkSummary = document.getElementById('graphLinkSummary');
+    var graphLinks = document.getElementById('graphLinks');
+    var graphRequest;
+    var graphOpen = false;
     var searchTimer;
     var finderRequest;
     var narrowScreen = window.matchMedia('(max-width: 700px)');
@@ -228,7 +322,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         mode = m;
         emptyNote.classList.toggle('hidden', m !== 'none');
         noteTitle.classList.toggle('hidden', m === 'none');
+        setGraphVisibility();
         if (m === 'none') {
+            updateNoteGraph();
             viewer.innerHTML = '';
             viewer.classList.add('hidden');
             editor.classList.add('hidden');
@@ -257,6 +353,282 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         url.searchParams.set('note', path);
         return url;
     }
+
+    var graphPoints = [];
+    var graphScale = 1;
+    var graphOffset = { x: 0, y: 0 };
+    var graphDrag;
+
+    function setGraphLink(link, path) {
+        link.href = noteUrl(path).href;
+        link.dataset.ncPreviewPath = path;
+        link.title = path + ' · 按住 Ctrl 悬停预览笔记';
+        link.onclick = function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            loadNote(path, true);
+            noteTitle.focus({ preventScroll: true });
+        };
+    }
+
+    function makeGraphNode(point) {
+        var node = document.createElement(point.current ? 'span' : 'a');
+        node.className = point.current ? 'graph-node graph-current' : 'graph-node';
+        var dot = document.createElement('span');
+        dot.className = 'graph-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        var label = document.createElement('span');
+        label.className = 'graph-node-label';
+        label.textContent = point.basename;
+        node.append(dot, label);
+        var direction = point.inbound && point.outbound ? '双向链接' : point.inbound ? '入链' : '出链';
+        node.title = point.path;
+        if (point.current) {
+            node.setAttribute('aria-current', 'page');
+        } else {
+            setGraphLink(node, point.path);
+            node.setAttribute('aria-label', point.path + ' · ' + direction);
+        }
+        return node;
+    }
+
+    function positionGraphNodes(ctx, width, height, offsetX, offsetY) {
+        var labels = [];
+        graphPoints.forEach(function (point) {
+            var x = offsetX + point.x * graphScale;
+            var y = offsetY + point.y * graphScale;
+            point.element.style.left = x + 'px';
+            point.element.style.top = y + 'px';
+            if (point.labelWidth === undefined) {
+                ctx.font = (point.current ? '700 ' : '') + '13px system-ui';
+                point.labelWidth = Math.min(128, Math.ceil(ctx.measureText(point.basename).width) + 8);
+            }
+            var left = x - point.labelWidth / 2 - 2;
+            var right = x + point.labelWidth / 2 + 2;
+            function available(top, bottom) {
+                return left >= 0 && right <= width && top >= 0 && bottom <= height &&
+                    !labels.some(function (box) {
+                        return left < box.right && right > box.left && top < box.bottom && bottom > box.top;
+                    });
+            }
+            var below = available(y + 7, y + 27);
+            var above = !below && available(y - 27, y - 7);
+            if (below || above) {
+                labels.push({ left: left, right: right, top: below ? y + 7 : y - 27, bottom: below ? y + 27 : y - 7 });
+            }
+            point.element.classList.toggle('label-hidden', !below && !above);
+            point.element.classList.toggle('label-above', above);
+        });
+    }
+
+    function drawGraph() {
+        if (!graphPoints.length || graphMap.classList.contains('hidden')) return;
+        var width = graphMap.clientWidth;
+        var height = graphMap.clientHeight;
+        var ratio = window.devicePixelRatio || 1;
+        var x = width / 2 + graphOffset.x;
+        var y = height / 2 + graphOffset.y;
+        var pixels = Math.round(width * ratio);
+        var rows = Math.round(height * ratio);
+        if (graphEdges.width !== pixels || graphEdges.height !== rows) {
+            graphEdges.width = pixels;
+            graphEdges.height = rows;
+            graphEdges.style.width = width + 'px';
+            graphEdges.style.height = height + 'px';
+        }
+        var ctx = graphEdges.getContext('2d');
+        if (!ctx) return;
+        positionGraphNodes(ctx, width, height, x, y);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, pixels, rows);
+        ctx.setTransform(graphScale * ratio, 0, 0, graphScale * ratio, x * ratio, y * ratio);
+        ctx.lineWidth = 1 / graphScale;
+        ctx.lineCap = 'round';
+        function arrow(tipX, tipY, dx, dy) {
+            var length = 6 / graphScale;
+            var halfWidth = 3 / graphScale;
+            ctx.moveTo(tipX - dx * length + dy * halfWidth, tipY - dy * length - dx * halfWidth);
+            ctx.lineTo(tipX, tipY);
+            ctx.lineTo(tipX - dx * length - dy * halfWidth, tipY - dy * length + dx * halfWidth);
+        }
+        function traceEdge(point) {
+            if (point.current) {
+                ctx.moveTo(1, -8);
+                ctx.bezierCurveTo(-24, -27, 33, -33, 9, -3);
+                arrow(9, -3, -0.62, 0.78);
+                return;
+            }
+            var length = Math.hypot(point.x, point.y);
+            var dx = point.x / length;
+            var dy = point.y / length;
+            var startX = dx * 9 / graphScale;
+            var startY = dy * 9 / graphScale;
+            var endX = point.x - dx * 7 / graphScale;
+            var endY = point.y - dy * 7 / graphScale;
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            if (point.inbound) arrow(startX, startY, -dx, -dy);
+            if (point.outbound) arrow(endX, endY, dx, dy);
+        }
+        var graphStyle = getComputedStyle(noteGraph);
+        ['--graph-inbound', '--graph-outbound', '--graph-reciprocal'].forEach(function (color, index) {
+            ctx.strokeStyle = graphStyle.getPropertyValue(color).trim();
+            ctx.beginPath();
+            graphPoints.forEach(function (point) {
+                var direction = Number(!!point.inbound) + 2 * Number(!!point.outbound);
+                if (direction === index + 1) traceEdge(point);
+            });
+            ctx.stroke();
+        });
+    }
+
+    function resetGraphView() {
+        hideGraphLinkPreview();
+        var extent = { x: 0, y: 0 };
+        graphPoints.forEach(function (point) {
+            extent.x = Math.max(extent.x, Math.abs(point.x));
+            extent.y = Math.max(extent.y, Math.abs(point.y));
+        });
+        graphScale = Math.max(0.28, Math.min(noteGraph.classList.contains('expanded') ? 1.5 : 1,
+            (graphMap.clientWidth - 132) / Math.max(extent.x * 2, 1),
+            (graphMap.clientHeight - 54) / Math.max(extent.y * 2, 1)));
+        graphOffset = { x: 0, y: 0 };
+        drawGraph();
+    }
+
+    function graphLinkGroup(title, notes) {
+        var group = document.createDocumentFragment();
+        var heading = document.createElement('h3');
+        heading.textContent = title + ' · ' + notes.length;
+        group.append(heading);
+        if (!notes.length) return group;
+        var list = document.createElement('ul');
+        notes.forEach(function (note) {
+            var item = document.createElement('li');
+            var link = document.createElement('a');
+            link.textContent = note.basename;
+            setGraphLink(link, note.path);
+            item.append(link);
+            list.append(item);
+        });
+        group.append(list);
+        return group;
+    }
+
+    function renderGraph(data) {
+        var center = { ...data.note, current: true, x: 0, y: 0 };
+        var byPath = new Map([[center.path, center]]);
+        ['inbound', 'outbound'].forEach(function (direction) {
+            data[direction].forEach(function (note) {
+                if (!byPath.has(note.path)) byPath.set(note.path, { ...note });
+                byPath.get(note.path)[direction] = true;
+            });
+        });
+        graphPoints = Array.from(byPath.values());
+        var index = 1;
+        for (var ring = 1; index < graphPoints.length; ring++) {
+            var count = Math.min(8 * ring, graphPoints.length - index);
+            for (var slot = 0; slot < count; slot++, index++) {
+                var angle = (slot / count) * Math.PI * 2 - Math.PI / 2;
+                graphPoints[index].x = Math.cos(angle) * ring * 102;
+                graphPoints[index].y = Math.sin(angle) * ring * 102;
+            }
+        }
+        var nodes = document.createDocumentFragment();
+        graphPoints.forEach(function (point) {
+            point.element = makeGraphNode(point);
+            nodes.append(point.element);
+        });
+        graphNodes.replaceChildren(nodes);
+        graphMap.classList.remove('hidden');
+        graphTools.classList.remove('hidden');
+        graphLinkSummary.textContent = '链接列表 · ' + (graphPoints.length - 1 + Number(!!(center.inbound || center.outbound)));
+        graphLinks.replaceChildren(graphLinkGroup('入链', data.inbound), graphLinkGroup('出链', data.outbound));
+        graphLinkList.classList.remove('hidden');
+        resetGraphView();
+    }
+
+    btnResetGraph.onclick = resetGraphView;
+    btnExpandGraph.onclick = function () {
+        var expanded = noteGraph.classList.toggle('expanded');
+        btnExpandGraph.setAttribute('aria-expanded', String(expanded));
+        btnExpandGraph.textContent = expanded ? '还原' : '放大';
+        resetGraphView();
+    };
+    new ResizeObserver(drawGraph).observe(graphMap);
+    graphMap.addEventListener('wheel', function (event) {
+        event.preventDefault();
+        hideGraphLinkPreview();
+        var unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? graphMap.clientHeight : 1;
+        var scale = Math.max(0.2, Math.min(3, graphScale * Math.exp(-event.deltaY * unit * 0.002)));
+        var rect = graphMap.getBoundingClientRect();
+        var x = event.clientX - rect.left - graphMap.clientWidth / 2;
+        var y = event.clientY - rect.top - graphMap.clientHeight / 2;
+        graphOffset.x = x - (x - graphOffset.x) * scale / graphScale;
+        graphOffset.y = y - (y - graphOffset.y) * scale / graphScale;
+        graphScale = scale;
+        drawGraph();
+    }, { passive: false });
+    graphMap.addEventListener('pointerdown', function (event) {
+        if (!event.isPrimary || event.button !== 0 || event.target.closest('a.graph-node')) return;
+        hideGraphLinkPreview();
+        graphDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        graphMap.setPointerCapture(event.pointerId);
+        graphMap.classList.add('dragging');
+    });
+    graphMap.addEventListener('pointermove', function (event) {
+        if (!graphDrag || graphDrag.id !== event.pointerId) return;
+        graphOffset.x += event.clientX - graphDrag.x;
+        graphOffset.y += event.clientY - graphDrag.y;
+        graphDrag.x = event.clientX;
+        graphDrag.y = event.clientY;
+        drawGraph();
+    });
+    graphMap.addEventListener('lostpointercapture', function () {
+        graphDrag = null;
+        graphMap.classList.remove('dragging');
+    });
+    noteGraph.addEventListener('scroll', hideGraphLinkPreview);
+
+    async function updateNoteGraph() {
+        hideGraphLinkPreview();
+        if (graphRequest) graphRequest.abort();
+        graphStatus.textContent = '';
+        graphPoints = [];
+        graphNodes.replaceChildren();
+        graphMap.classList.add('hidden');
+        graphTools.classList.add('hidden');
+        graphLinkList.classList.add('hidden');
+        graphLinks.replaceChildren();
+        if (!graphOpen || !currentPath || btnEdit.disabled) return;
+        var request = new AbortController();
+        graphRequest = request;
+        graphStatus.textContent = '正在加载图谱…';
+        try {
+            var res = await fetch('/online/api/graph?path=' + encodeURIComponent(currentPath), { signal: request.signal });
+            var data = await res.json();
+            if (request.signal.aborted) return;
+            if (!res.ok) throw new Error(data.error || res.statusText);
+            renderGraph(data);
+            graphStatus.textContent = '';
+        } catch (error) {
+            if (!request.signal.aborted) graphStatus.textContent = '图谱加载失败：' + error.message;
+        }
+    }
+
+    function setGraphVisibility() {
+        var available = mode === 'view' && !btnEdit.disabled;
+        var visible = available && graphOpen;
+        btnToggleGraph.classList.toggle('hidden', !available);
+        btnToggleGraph.setAttribute('aria-expanded', String(visible));
+        noteGraph.classList.toggle('hidden', !visible);
+    }
+
+    btnToggleGraph.onclick = function () {
+        graphOpen = !graphOpen;
+        setGraphVisibility();
+        updateNoteGraph();
+    };
 
     function decorateNoteLink(link) {
         var icon = document.createElement('span');
@@ -648,6 +1020,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         btnEdit.disabled = true;
         markCurrentResult();
         setMode('view');
+        updateNoteGraph();
         viewer.innerHTML = '<p class="online-loading">加载…</p>';
         viewer.classList.remove('hidden');
         try {
@@ -658,6 +1031,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             editor.value = data.content || '';
             btnEdit.disabled = false;
             setMode('view');
+            updateNoteGraph();
         } catch (e) {
             if (gen !== loadGeneration) return;
             viewer.innerHTML = '';
@@ -735,6 +1109,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             if (saveGeneration !== loadGeneration) return;
             setMsg('已保存', 'ok');
             setMode('view');
+            updateNoteGraph();
             viewer.innerHTML = '<p class="online-loading">渲染…</p>';
             loadGeneration++;
             var gen = loadGeneration;
@@ -764,12 +1139,23 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         linkPreviewBody.replaceChildren();
     }
 
+    function hideGraphLinkPreview() {
+        if (hoveredLink && noteGraph.contains(hoveredLink)) {
+            hideLinkPreview();
+            setHoveredLink(null);
+        }
+    }
+
     function placeLinkPreview(link) {
         if (!link.isConnected) return;
         var rect = link.getBoundingClientRect();
         var left = Math.max(8, Math.min(rect.left, window.innerWidth - linkPreview.offsetWidth - 8));
         var top = rect.bottom + 5;
-        if (top + linkPreview.offsetHeight > window.innerHeight - 8) {
+        var graphLeft = rect.left - linkPreview.offsetWidth - 8;
+        if (noteGraph.contains(link) && graphLeft >= 8) {
+            left = graphLeft;
+            top = Math.max(8, Math.min(rect.top, window.innerHeight - linkPreview.offsetHeight - 8));
+        } else if (top + linkPreview.offsetHeight > window.innerHeight - 8) {
             top = Math.max(8, rect.top - linkPreview.offsetHeight - 5);
         }
         linkPreview.setAttribute('style', '--preview-x:' + left + 'px;--preview-y:' + top + 'px');
@@ -816,7 +1202,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     document.addEventListener('pointerover', function (event) {
         if (event.pointerType !== 'mouse' || !linkPreview.classList.contains('hidden')) return;
         ctrlHeld = event.ctrlKey;
-        var link = event.target.closest('#viewer a[data-nc-preview-path], #results a[data-nc-preview-path]');
+        var link = event.target.closest('#viewer a[data-nc-preview-path], #results a[data-nc-preview-path], #noteGraph a[data-nc-preview-path]');
         if (link !== hoveredLink || !ctrlHeld) setHoveredLink(link);
     });
 
