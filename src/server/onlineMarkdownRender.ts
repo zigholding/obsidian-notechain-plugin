@@ -1,12 +1,39 @@
-import { App, Component, MarkdownRenderer } from 'obsidian';
+import { App, Component, loadPrism, MarkdownRenderer } from 'obsidian';
 import { readHttpBody } from './httpUtil';
 import type { OnlineVaultMediaService } from './onlineVaultMedia';
 import type { HttpReq, HttpRes } from '../http-types';
 import { parseJsonRecord } from '../http-types';
 import { noteChainPlugin, obsidianApp } from '../obsidian-app';
-import { errorMessage } from '../ts-helpers';
+import { errorMessage, isRecord } from '../ts-helpers';
 
 export class OnlineMarkdownRenderService {
+    private async highlightPlainCodeBlocks(root: HTMLElement): Promise<void> {
+        const blocks = Array.from(root.querySelectorAll('pre > code')).flatMap((code) => {
+            if (code.childElementCount || !code.textContent) return [];
+            const classes = [...Array.from(code.classList), ...Array.from(code.parentElement?.classList ?? [])];
+            const language = classes.find((name) => name.startsWith('language-'))?.slice(9).toLowerCase();
+            return language ? [{ code, language }] : [];
+        });
+        if (!blocks.length) return;
+        const prism: unknown = await loadPrism().catch(() => null);
+        if (!isRecord(prism) || !isRecord(prism.languages) || typeof prism.highlight !== 'function') return;
+
+        const parser = new DOMParser();
+        for (const { code, language } of blocks) {
+            const grammar = prism.languages[language];
+            const source = code.textContent;
+            if (code.childElementCount || !source || !isRecord(grammar)) continue;
+            try {
+                const html: unknown = prism.highlight(source, grammar, language);
+                if (typeof html !== 'string') continue;
+                const parsed = parser.parseFromString(html, 'text/html');
+                if (parsed.body.textContent === source) code.replaceChildren(...Array.from(parsed.body.childNodes));
+            } catch {
+                // 某个语言解析失败时，保留原始代码。
+            }
+        }
+    }
+
     /** Dataview 慢查询时可能长时间无 mutation 事件；过短会提前 done，浏览器只收到半截表格 */
     private static readonly ONLINE_DV_IDLE_MS = 4200;
     private static readonly ONLINE_DV_MAX_MS = 25000;
@@ -531,6 +558,7 @@ export class OnlineMarkdownRenderService {
             });
             const tRenderStart = Date.now();
             await MarkdownRenderer.render(this.app, markdown, el, sourcePath, comp);
+            await this.highlightPlainCodeBlocks(el);
             const tRenderEnd = Date.now();
             const renderMs = tRenderEnd - tRenderStart;
             this.logOnlineRender('MarkdownRenderer.render done', {

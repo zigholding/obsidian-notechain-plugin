@@ -155,10 +155,14 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             overflow-wrap: anywhere; margin: 0;
             font-size: 16px; line-height: 1.75; text-align: left;
             --on-text: #1e1e1e; --on-muted: #5c5c5c; --on-border: #d4d4d4; --on-code-bg: #f3f3f3; --on-link: #0969da;
+            --syntax-comment: #586069; --syntax-keyword: #a01b43; --syntax-string: #166339;
+            --syntax-number: #1456a0; --syntax-name: #6940a4; --syntax-punctuation: #49515b;
         }
         @media (prefers-color-scheme: dark) {
             :is(#viewer, #linkPreviewBody).obsidian-online-render {
                 --on-text: #dcddde; --on-muted: #a0a4a8; --on-border: #3d3d3d; --on-code-bg: #2a2a2a; --on-link: #79c0ff;
+                --syntax-comment: #acb5c0; --syntax-keyword: #ff91ad; --syntax-string: #a0d8ab;
+                --syntax-number: #8dc5ff; --syntax-name: #cbb2ff; --syntax-punctuation: #bbc5d0;
             }
         }
         :is(#viewer, #linkPreviewBody).obsidian-online-render { color: var(--on-text); }
@@ -177,8 +181,38 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         :is(#viewer, #linkPreviewBody).obsidian-online-render code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; padding: 0.12em 0.35em; border-radius: 4px; background: var(--on-code-bg); }
         :is(#viewer, #linkPreviewBody).obsidian-online-render pre { margin: 0.65em 0; padding: 0.75rem 1rem; border-radius: 6px; background: var(--on-code-bg); overflow: auto; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render pre code { padding: 0; background: none; font-size: 0.85em; }
+        .obsidian-online-render .online-code-block {
+            min-width: 0; margin: 1em 0; overflow: hidden;
+            border: 1px solid var(--on-border); border-radius: 0.7rem; background: var(--on-code-bg);
+        }
+        .obsidian-online-render .online-code-bar {
+            display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
+            min-height: 2.15rem; padding: 0.15rem 0.5rem 0.15rem 0.9rem;
+            border-bottom: 1px solid var(--on-border); color: var(--on-muted);
+            font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em;
+        }
+        .obsidian-online-render .online-code-bar::before { content: attr(data-language); }
+        .obsidian-online-render summary.online-code-bar { display: list-item; position: relative; cursor: pointer; padding-inline-end: 2.7rem; line-height: 1.8rem; }
+        .obsidian-online-render .online-frontmatter:not([open]) .online-code-bar { border-bottom: 0; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-frontmatter > pre { display: block !important; }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-code-block pre {
+            margin: 0; padding: 0.85rem 1rem; border-radius: 0; overflow-x: auto;
+            font: 0.875rem/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+            white-space: pre; overflow-wrap: normal; tab-size: 4;
+        }
+        :is(#viewer, #linkPreviewBody).obsidian-online-render .online-code-block pre code {
+            font: inherit; white-space: inherit; tab-size: inherit;
+        }
+        .obsidian-online-render pre .token:is(.comment, .prolog, .doctype, .cdata) { color: var(--syntax-comment); }
+        .obsidian-online-render pre .token:is(.keyword, .atrule, .tag, .important, .deleted) { color: var(--syntax-keyword); }
+        .obsidian-online-render pre .token:is(.string, .char, .attr-value, .regex, .inserted) { color: var(--syntax-string); }
+        .obsidian-online-render pre .token:is(.number, .boolean, .constant, .symbol) { color: var(--syntax-number); }
+        .obsidian-online-render pre .token:is(.function, .class-name, .property, .attr-name, .selector, .builtin) { color: var(--syntax-name); }
+        .obsidian-online-render pre .token:is(.operator, .punctuation) { color: var(--syntax-punctuation); }
         :is(#viewer, #linkPreviewBody).obsidian-online-render .online-copy-source { position: relative; padding-inline-end: 2.4rem; }
         #viewer .online-copy { position: absolute; inset-block-start: 0.28rem; inset-inline-end: 0.28rem; width: 1.8rem; height: 1.8rem; padding: 0; border-radius: 0.35rem; color: var(--muted); line-height: 1; }
+        #viewer .online-code-bar .online-copy { position: relative; inset: auto; flex: none; }
+        #viewer summary.online-code-bar .online-copy { position: absolute; inset-block-start: 0.15rem; inset-inline-end: 0.5rem; }
         #viewer .online-copy::before, #viewer .online-copy::after { content: ""; position: absolute; width: 0.53rem; height: 0.63rem; border: 1px solid currentColor; border-radius: 0.13rem; }
         #viewer .online-copy::before { top: 0.39rem; left: 0.72rem; }
         #viewer .online-copy::after { top: 0.59rem; left: 0.52rem; background: var(--surface); }
@@ -227,6 +261,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             border: 1px solid var(--line); border-radius: 0.8rem; background: var(--surface);
             box-shadow: 0 0.6rem 2rem #141e1950;
         }
+        #linkPreview.preview-following { pointer-events: none; }
         #linkPreviewTitle { margin: 0 0 0.5rem; font-size: 1rem; overflow-wrap: anywhere; }
         #linkPreviewBody.obsidian-online-render { font-size: 0.9rem; }
     </style>
@@ -1022,20 +1057,75 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         }
     }
 
-    function installPreviewCopyButtons() {
-        viewer.querySelectorAll('pre, blockquote').forEach(function (block) {
+    function findFrontmatterBlock(root, markdown) {
+        var lines = markdown.replace(/\\r\\n?/g, '\\n').split('\\n');
+        if (lines[0].replace(/^\\uFEFF/, '').trimEnd() !== '---') return null;
+        var end = lines.findIndex(function (line, index) { return index > 0 && line.trimEnd() === '---'; });
+        if (end < 0) return null;
+
+        var yaml = lines.slice(1, end).join('\\n');
+        var pre = root.querySelector('pre.frontmatter, .frontmatter pre');
+        var firstCode = root.querySelector('pre > code');
+        if (!pre && firstCode?.matches('.language-yaml, .language-yml') &&
+            firstCode.textContent.trimEnd() === yaml.trimEnd()) pre = firstCode.parentElement;
+        if (!pre) {
+            pre = document.createElement('pre');
+            root.firstElementChild.prepend(pre);
+        }
+        if (!pre.querySelector(':scope > code')) {
+            var code = document.createElement('code');
+            code.textContent = yaml;
+            pre.replaceChildren(code);
+        }
+        pre.removeAttribute('hidden');
+        return pre;
+    }
+
+    function decoratePreviewBlocks(root, withCopy, markdown, frontmatterOpen) {
+        var frontmatter = markdown === undefined ? null : findFrontmatterBlock(root, markdown);
+        root.querySelectorAll('pre, blockquote').forEach(function (block) {
             var code = block.querySelector(':scope > code');
             if (block.tagName === 'PRE' && !code) return;
             block.querySelectorAll('button.copy-code-button, button.copy-blockquote-button, button.copy-quote-button').forEach(function (button) {
                 if (button.closest('pre, blockquote') === block) button.remove();
             });
+            var bar;
+            if (code) {
+                var isFrontmatter = block === frontmatter;
+                var frame = document.createElement(isFrontmatter ? 'details' : 'div');
+                frame.className = 'online-code-block';
+                if (isFrontmatter) {
+                    frame.classList.add('online-frontmatter');
+                    frame.open = frontmatterOpen;
+                }
+                var language = [...code.classList, ...block.classList].find(function (name) {
+                    return name.startsWith('language-');
+                });
+                if (isFrontmatter || language || withCopy) {
+                    bar = document.createElement(isFrontmatter ? 'summary' : 'div');
+                    bar.className = 'online-code-bar';
+                    var label = isFrontmatter ? 'YAML 属性' : language ? language.slice(9) : '代码';
+                    bar.dataset.language = label;
+                    if (isFrontmatter) bar.setAttribute('aria-label', label);
+                    block.setAttribute('aria-label', language ? label + ' 代码块' : '代码块');
+                    frame.append(bar);
+                }
+                if (isFrontmatter) root.firstElementChild.prepend(frame);
+                else block.replaceWith(frame);
+                frame.append(block);
+            }
+            if (!withCopy) return;
             var button = document.createElement('button');
             button.type = 'button';
             button.className = 'online-copy';
             var label = code ? '复制代码' : '复制引用';
             button.title = label;
             button.setAttribute('aria-label', label);
-            button.addEventListener('click', async function () {
+            button.addEventListener('click', async function (event) {
+                if (block === frontmatter) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
                 try {
                     await copyPreviewText(code ? code.textContent : block.innerText.trim());
                     button.setAttribute('data-copied', '');
@@ -1045,8 +1135,12 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                     setMsg('复制失败，请选中文本后手动复制', 'err');
                 }
             });
-            block.classList.add('online-copy-source');
-            block.prepend(button);
+            if (bar) {
+                bar.append(button);
+            } else {
+                block.classList.add('online-copy-source');
+                block.prepend(button);
+            }
         });
     }
 
@@ -1100,10 +1194,11 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         }
         var st = isEditableFocusInsideViewer() ? captureViewerTextareaState() : null;
         var previousCallouts = Array.from(viewer.querySelectorAll('details.online-callout'));
+        var frontmatterOpen = !!viewer.querySelector('details.online-frontmatter[open]');
         viewer.innerHTML = '<div class="markdown-rendered">' + html + '</div>';
         viewer.querySelectorAll('a[data-nc-preview-path]').forEach(decorateNoteLink);
         if (hoveredLink && !hoveredLink.isConnected && linkPreview.classList.contains('hidden')) setHoveredLink(null);
-        installPreviewCopyButtons();
+        decoratePreviewBlocks(viewer, true, editor.value, frontmatterOpen);
         viewer.querySelectorAll('details.online-callout').forEach(function (callout, index) {
             var previous = previousCallouts[index];
             if (previous && previous.firstElementChild?.textContent === callout.firstElementChild?.textContent) {
@@ -1408,21 +1503,30 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     };
 
     var hoveredLink = null;
+    var previewAnchor = null;
     var ctrlHeld = false;
     var hoverTimer;
     var hoverRequest;
+
+    function setPreviewCtrlHeld(pressed) {
+        ctrlHeld = pressed;
+        linkPreview.classList.toggle('preview-following', pressed);
+    }
 
     function hideLinkPreview() {
         clearTimeout(hoverTimer);
         if (hoverRequest) hoverRequest.abort();
         hoverRequest = null;
+        previewAnchor = null;
         linkPreview.classList.add('hidden');
         linkPreviewBody.replaceChildren();
     }
 
     function hideGraphLinkPreview() {
-        if (hoveredLink && noteGraph.contains(hoveredLink)) {
+        if (previewAnchor && noteGraph.contains(previewAnchor)) {
             hideLinkPreview();
+        }
+        if (hoveredLink && noteGraph.contains(hoveredLink)) {
             setHoveredLink(null);
         }
     }
@@ -1444,7 +1548,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     async function showLinkPreview(link, trigger) {
         if (!link.isConnected) return;
+        if (previewAnchor?.dataset.ncPreviewPath === link.dataset.ncPreviewPath) return;
         hideLinkPreview();
+        previewAnchor = link;
         var request = new AbortController();
         hoverRequest = request;
         var signal = request.signal;
@@ -1465,6 +1571,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 content.inert = true;
                 var parsed = new DOMParser().parseFromString(html, 'text/html');
                 content.append(...parsed.body.childNodes);
+                decoratePreviewBlocks(content, false);
                 linkPreviewBody.replaceChildren(content);
                 placeLinkPreview(trigger || link);
             }, function () { return !signal.aborted; }, signal);
@@ -1482,14 +1589,15 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     }
 
     document.addEventListener('pointerover', function (event) {
-        if (event.pointerType !== 'mouse' || !linkPreview.classList.contains('hidden')) return;
-        ctrlHeld = event.ctrlKey;
+        if (event.pointerType !== 'mouse') return;
+        var wasHeld = ctrlHeld;
+        setPreviewCtrlHeld(event.ctrlKey);
         var link = event.target.closest('#viewer a[data-nc-preview-path], #results a[data-nc-preview-path], #starredNotes a[data-nc-preview-path], #noteGraph a[data-nc-preview-path]');
-        if (link !== hoveredLink || !ctrlHeld) setHoveredLink(link);
+        if (link !== hoveredLink || wasHeld !== ctrlHeld) setHoveredLink(link);
     });
 
     document.addEventListener('pointerout', function (event) {
-        if (event.pointerType !== 'mouse' || !hoveredLink || !linkPreview.classList.contains('hidden')) return;
+        if (event.pointerType !== 'mouse' || !hoveredLink) return;
         if (hoveredLink.contains(event.target) && !hoveredLink.contains(event.relatedTarget)) {
             setHoveredLink(null);
         }
@@ -1503,18 +1611,18 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     window.addEventListener('keydown', function (event) {
         if (event.key === 'Control' && !ctrlHeld) {
-            ctrlHeld = true;
-            if (linkPreview.classList.contains('hidden')) setHoveredLink(hoveredLink);
+            setPreviewCtrlHeld(true);
+            setHoveredLink(hoveredLink);
         }
     });
     window.addEventListener('keyup', function (event) {
         if (event.key !== 'Control') return;
-        ctrlHeld = false;
+        setPreviewCtrlHeld(false);
         clearTimeout(hoverTimer);
     });
     window.addEventListener('blur', function () {
-        ctrlHeld = false;
-        if (linkPreview.classList.contains('hidden')) setHoveredLink(null);
+        setPreviewCtrlHeld(false);
+        setHoveredLink(null);
     });
 
     viewer.addEventListener('click', function (e) {
