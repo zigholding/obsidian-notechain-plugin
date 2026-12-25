@@ -1,8 +1,9 @@
 import { App, TFile, TFolder } from 'obsidian';
-import { readHttpBody } from './httpUtil';
+import { HttpBodyTooLargeError, readHttpBody, readHttpBodyBuffer } from './httpUtil';
 import { ONLINE_PAGE_HTML } from './onlinePageHtml';
 import { injectHtmlBase, isHtmlExtension, OnlineVaultMediaService, queryString } from './onlineVaultMedia';
 import { OnlineMarkdownRenderService } from './onlineMarkdownRender';
+import { updateOnlineTask } from './onlineTasks';
 import type { HttpReq, HttpRes, ParsedReqUrl } from '../http-types';
 import { parseJsonRecord } from '../http-types';
 import { getBacklinksForFile, noteChainPlugin, obsidianApp } from '../obsidian-app';
@@ -443,6 +444,77 @@ export class OnlineHttpHandlers {
             } else {
                 reply(500, { error: errorMessage(error) || '新建笔记失败。' });
             }
+        }
+    }
+
+    async handleOnlineAttachmentUpload(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {
+        const reply = (status: number, data: Record<string, string>) => {
+            res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(data));
+        };
+        try {
+            const origin = req.headers.origin;
+            const fetchSite = req.headers['sec-fetch-site'];
+            if (typeof origin === 'string' && (origin === 'null' || new URL(origin).host !== req.headers.host) ||
+                typeof fetchSite === 'string' && fetchSite !== 'same-origin') {
+                reply(403, { error: '请从 Online 编辑器上传附件。' });
+                return;
+            }
+            const source = this.vault.resolveOnlineMarkdownFile(queryString(parsedUrl, 'path'));
+            if (!source) {
+                reply(404, { error: '找不到正在编辑的笔记。' });
+                return;
+            }
+            let name = queryString(parsedUrl, 'name').trim()
+                .replace(/[<>:"/\\|?*#[\]^\x00-\x1f]/g, '_').replace(/^\.+|[. ]+$/g, '');
+            if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) name = '_' + name;
+            if (!name || /\.(?:html?|xhtml|mhtml?|svgz?|xml|xsl|js|mjs|css)$/i.test(name)) {
+                reply(400, { error: '此文件名或文件类型不适合 Online 附件上传。' });
+                return;
+            }
+            const bytes = await readHttpBodyBuffer(req, 64 * 1024 * 1024);
+            const path = await this.app.fileManager.getAvailablePathForAttachment(name, source.path);
+            const binary = new Uint8Array(bytes);
+            const file = await this.app.vault.createBinary(path, binary.buffer);
+            const link = this.app.fileManager.generateMarkdownLink(file, source.path);
+            const image = /^(?:png|jpe?g|gif|webp|bmp|avif|ico)$/i.test(file.extension);
+            reply(201, { path: file.path, markdown: image ? '!' + link : link });
+        } catch (error: unknown) {
+            if (error instanceof HttpBodyTooLargeError) reply(413, { error: '单个附件不能超过 64 MB。' });
+            else reply(500, { error: errorMessage(error) || '附件上传失败。' });
+        }
+    }
+
+    async handleOnlineTaskSave(req: HttpReq, res: HttpRes) {
+        const reply = (status: number, data: Record<string, string>) => {
+            res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(data));
+        };
+        const conflict = new Error('笔记内容已变化，请刷新后再勾选任务。');
+        try {
+            const data = parseJsonRecord(await readHttpBody(req));
+            if (!data || typeof data.path !== 'string' || typeof data.baseContent !== 'string' ||
+                typeof data.line !== 'number' || !Number.isSafeInteger(data.line) || data.line < 0 ||
+                typeof data.checked !== 'boolean') {
+                reply(400, { error: '任务更新参数无效。' });
+                return;
+            }
+            const file = this.vault.resolveOnlineMarkdownFile(data.path);
+            if (!file) {
+                reply(404, { error: '找不到任务所属的笔记。' });
+                return;
+            }
+            const { baseContent, line, checked } = data;
+            const content = await this.app.vault.process(file, (latest) => {
+                if (latest !== baseContent) throw conflict;
+                const updated = updateOnlineTask(latest, line, checked);
+                if (updated === null) throw conflict;
+                return updated;
+            });
+            reply(200, { content });
+        } catch (error: unknown) {
+            if (error === conflict) reply(409, { error: conflict.message });
+            else reply(500, { error: errorMessage(error) || '任务保存失败。' });
         }
     }
 

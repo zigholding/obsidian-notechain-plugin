@@ -5,6 +5,7 @@ import type { HttpReq, HttpRes } from '../http-types';
 import { parseJsonRecord } from '../http-types';
 import { noteChainPlugin, obsidianApp } from '../obsidian-app';
 import { errorMessage, isRecord } from '../ts-helpers';
+import { markOnlineTasks } from './onlineTasks';
 
 export class OnlineMarkdownRenderService {
     private async highlightPlainCodeBlocks(root: HTMLElement): Promise<void> {
@@ -517,9 +518,10 @@ export class OnlineMarkdownRenderService {
                     let rawOnDisk = await this.app.vault.read(file);
                     let normNl = (s: string) => s.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
                     if (normNl(markdown) === normNl(rawOnDisk)) {
+                        markdown = markOnlineTasks(markdown, this.app.metadataCache.getFileCache(file)?.listItems ?? []);
                         let nc = noteChainPlugin(this.app);
-                        if (nc?.easyapi?.file) {
-                            markdown = await nc.easyapi.file.read_tfile_with_embeds(file, 10);
+                        if (nc?.easyapi?.editor) {
+                            markdown = await nc.easyapi.editor.expand_wiki_embeds_in_string(markdown, 10, new Set());
                         }
                     }
                 } catch {

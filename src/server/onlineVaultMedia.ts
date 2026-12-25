@@ -267,20 +267,37 @@ export class OnlineVaultMediaService {
         }
         let wrap = createDiv();
         wrap.append(...Array.from(new DOMParser().parseFromString(html, 'text/html').body.childNodes));
+        wrap.querySelectorAll('[data-nc-task-source]').forEach((marker) => {
+            const item = marker.closest('li.task-list-item');
+            const line = marker.getAttribute('data-nc-task-source');
+            if (item && line && /^\d+$/.test(line)) {
+                const checkbox = Array.from(item.querySelectorAll('input.task-list-item-checkbox'))
+                    .find((input) => input.closest('li.task-list-item') === item);
+                checkbox?.setAttribute('data-nc-task-line', line);
+            }
+            marker.remove();
+        });
         wrap.querySelectorAll('[data-nc-preview-path]').forEach((node) => node.removeAttribute('data-nc-preview-path'));
-        const previewPaths = new Map<string, string | undefined>();
+        const linkTargets = new Map<string, TFile | null>();
         wrap.querySelectorAll('a.internal-link[href]').forEach((anchor) => {
             const href = anchor.getAttribute('data-href') || anchor.getAttribute('href');
             if (!href) return;
             const target = href.split('#')[0].trim();
-            if (!previewPaths.has(target)) {
+            if (!linkTargets.has(target)) {
                 const file = target
                     ? this.app.metadataCache.getFirstLinkpathDest(target, sourcePath)
                     : this.resolveOnlineMarkdownFile(sourcePath);
-                previewPaths.set(target, file instanceof TFile && file.extension === 'md' ? file.path : undefined);
+                linkTargets.set(target, file instanceof TFile ? file : null);
             }
-            const path = previewPaths.get(target);
-            if (path) anchor.setAttribute('data-nc-preview-path', path);
+            const file = linkTargets.get(target);
+            if (!file) return;
+            if (file.extension === 'md') {
+                anchor.setAttribute('data-nc-preview-path', file.path);
+            } else if (!isHtmlExtension(file.extension)) {
+                anchor.setAttribute('href', '/online/api/media?download=1&path=' + encodeURIComponent(file.path));
+                anchor.setAttribute('download', file.name);
+                anchor.classList.remove('internal-link');
+            }
         });
         wrap.querySelectorAll<HTMLElement>('div.callout.is-collapsible').forEach((callout) => {
             const title = callout.querySelector(':scope > .callout-title');
@@ -495,10 +512,14 @@ export class OnlineVaultMediaService {
                     : Buffer.isBuffer(raw)
                       ? raw
                       : Buffer.from(raw as Uint8Array);
+            const download = queryString(parsedUrl, 'download') === '1';
+            const name = encodeURIComponent(abs.name).replace(/['()*]/g, (char) => '%' + char.charCodeAt(0).toString(16));
             res.writeHead(200, {
-                'Content-Type': this.onlineMediaMime(abs.extension),
+                'Content-Type': download ? 'application/octet-stream' : this.onlineMediaMime(abs.extension),
                 'Access-Control-Allow-Origin': '*',
                 'Cache-Control': 'public, max-age=3600',
+                'X-Content-Type-Options': 'nosniff',
+                ...(download ? { 'Content-Disposition': "attachment; filename*=UTF-8''" + name } : {}),
             });
             res.end(body);
         } catch (error: unknown) {

@@ -266,6 +266,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         :is(#viewer, #linkPreviewBody).obsidian-online-render .online-callout > summary { display: list-item; cursor: pointer; margin-bottom: 0; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render .online-callout[open] > .callout-content { display: block !important; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render .task-list-item-checkbox { margin-right: 0.4em; }
+        #viewer .task-list-item-checkbox[data-nc-task-line]:enabled { cursor: pointer; accent-color: var(--accent); }
         :is(#viewer, #linkPreviewBody).obsidian-online-render .textarea-container textarea.code_block_textarea { pointer-events: auto; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render .code_block_textarea_btn_container { pointer-events: auto; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render button.code_block_textarea_btn { cursor: pointer; }
@@ -378,6 +379,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                     <button type="button" data-markdown="quote">引用</button>
                     <button type="button" data-markdown="link">双链</button>
                     <button type="button" data-markdown="code">代码块</button>
+                    <button type="button" id="btnEditorAttach" title="选择附件，也可以粘贴图片或拖放文件">附件</button>
+                    <input type="file" id="editorAttachmentInput" class="hidden" multiple>
                     <button type="button" id="btnEditorFind" aria-expanded="false" aria-controls="editorFindPanel" title="查找与替换（Ctrl+F / ⌘F）">查找替换</button>
                 </div>
                 <section id="editorFindPanel" class="editor-find hidden" role="search" aria-label="在当前笔记中查找与替换">
@@ -492,6 +495,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var editor = document.getElementById('editor');
     var editorWorkspace = document.getElementById('editorWorkspace');
     var editorStatus = document.getElementById('editorStatus');
+    var btnEditorAttach = document.getElementById('btnEditorAttach');
+    var editorAttachmentInput = document.getElementById('editorAttachmentInput');
+    var attachmentUploadPath = '';
     var editorFindPanel = document.getElementById('editorFindPanel');
     var btnEditorFind = document.getElementById('btnEditorFind');
     var editorFind = document.getElementById('editorFind');
@@ -514,6 +520,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var linkPreviewBody = document.getElementById('linkPreviewBody');
     var currentPath = '';
     var mode = 'none';
+    var taskPreviewReady = false;
+    var taskSavePending = false;
     /** 每次打开/重渲染递增，防止慢速 render 流在切换笔记后仍写回 viewer */
     var loadGeneration = 0;
     /** URL ?filename= / ?path= 解析后的库内路径，供 🏠 返回 */
@@ -667,6 +675,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var mediaJobs = [];
         var omittedMedia = false;
         body.querySelectorAll('*').forEach(function (node) {
+            if (node.matches('input.task-list-item-checkbox')) node.disabled = true;
             if (node.matches('a.internal-link, a[data-nc-preview-path]')) {
                 node.querySelectorAll('.note-preview-icon').forEach(function (icon) { icon.remove(); });
                 node.replaceWith(...node.childNodes);
@@ -1471,6 +1480,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var previousCallouts = Array.from(viewer.querySelectorAll('details.online-callout'));
         var frontmatterOpen = !!viewer.querySelector('details.online-frontmatter[open]');
         viewer.innerHTML = '<div class="markdown-rendered">' + html + '</div>';
+        taskPreviewReady = frameIsDone;
+        updateOnlineTaskControls();
         viewer.querySelectorAll('a[data-nc-preview-path]').forEach(decorateNoteLink);
         if (hoveredLink && !hoveredLink.isConnected && linkPreview.classList.contains('hidden')) setHoveredLink(null);
         decoratePreviewBlocks(viewer, true, editor.value, frontmatterOpen);
@@ -1573,6 +1584,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     }
 
     async function renderPreview(path, markdown, gen) {
+        taskPreviewReady = false;
         btnDownloadHtml.disabled = true;
         var maxAttempts = 3;
         var lastErr;
@@ -1626,6 +1638,80 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         }
         editor.setSelectionRange(start + selectFrom, start + selectTo);
     }
+
+    function attachmentInsertion(links, text, offset) {
+        var prefix = offset && text.charAt(offset - 1) !== '\\n' ? '\\n' : '';
+        var suffix = text.charAt(offset) === '\\n' ? '' : '\\n';
+        return prefix + links.join('\\n') + suffix;
+    }
+
+    async function uploadEditorAttachments(files) {
+        if (!files.length || !currentPath || mode !== 'edit' || attachmentUploadPath || btnSave.disabled) return;
+        var path = currentPath;
+        var original = editor.value;
+        var originalBase = baseNoteContent;
+        var caret = editor.selectionEnd;
+        var links = [];
+        var errors = [];
+        attachmentUploadPath = path;
+        btnEditorAttach.disabled = true;
+        btnSave.disabled = true;
+        try {
+            for (var file of files) {
+                if (currentPath === path) setMsg('正在上传附件：' + file.name);
+                try {
+                    var query = '?path=' + encodeURIComponent(path) + '&name=' + encodeURIComponent(file.name);
+                    var response = await fetch('/online/api/attachment' + query, { method: 'POST', body: file });
+                    var data = await response.json();
+                    if (!response.ok || typeof data.markdown !== 'string') throw new Error(data.error || '上传失败');
+                    links.push(data.markdown);
+                } catch (error) {
+                    errors.push(file.name + '：' + error.message);
+                }
+            }
+            if (links.length) {
+                if (currentPath === path && mode === 'edit') {
+                    var offset = editor.value === original ? caret : editor.selectionEnd;
+                    var insertion = attachmentInsertion(links, editor.value, offset);
+                    editText(insertion, offset, offset, insertion.length, insertion.length);
+                } else {
+                    var draft = drafts.get(path) || { text: original, base: originalBase };
+                    var offset = draft.text === original ? caret : draft.text.length;
+                    var insertion = attachmentInsertion(links, draft.text, offset);
+                    draft.text = draft.text.slice(0, offset) + insertion + draft.text.slice(offset);
+                    drafts.set(path, draft);
+                    if (currentPath === path && !btnEdit.disabled) editor.value = draft.text;
+                }
+            }
+            setMsg([links.length ? '已上传 ' + links.length + ' 个附件，链接已插入笔记草稿。' : '', ...errors].filter(Boolean).join('\\n'), errors.length ? 'err' : 'ok');
+        } finally {
+            attachmentUploadPath = '';
+            btnEditorAttach.disabled = false;
+            btnSave.disabled = false;
+        }
+    }
+
+    btnEditorAttach.onclick = function () { editorAttachmentInput.click(); };
+    editorAttachmentInput.onchange = function () {
+        var files = Array.from(editorAttachmentInput.files || []);
+        editorAttachmentInput.value = '';
+        uploadEditorAttachments(files);
+    };
+    editor.addEventListener('paste', function (event) {
+        var files = Array.from(event.clipboardData?.files || []);
+        if (!files.length) return;
+        event.preventDefault();
+        uploadEditorAttachments(files);
+    });
+    editor.addEventListener('dragover', function (event) {
+        if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+    });
+    editor.addEventListener('drop', function (event) {
+        var files = Array.from(event.dataTransfer?.files || []);
+        if (!files.length) return;
+        event.preventDefault();
+        uploadEditorAttachments(files);
+    });
 
     function isEditorFindOpen() {
         return !editorFindPanel.classList.contains('hidden');
@@ -1935,10 +2021,62 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     };
 
     btnEdit.onclick = function () {
-        if (!currentPath) return;
+        if (!currentPath || taskSavePending) return;
         setMode('edit');
         editor.focus({ preventScroll: true });
     };
+
+    function updateOnlineTaskControls() {
+        var dirty = isDraftDirty();
+        var ready = taskPreviewReady && mode === 'view' && !taskSavePending && !dirty;
+        viewer.querySelectorAll('input.task-list-item-checkbox').forEach(function (checkbox) {
+            var mapped = checkbox.hasAttribute('data-nc-task-line');
+            checkbox.disabled = !ready || !mapped;
+            if (mapped) checkbox.title = dirty ? '保存笔记后即可勾选任务' : '勾选后保存到原笔记';
+        });
+    }
+
+    viewer.addEventListener('change', async function (event) {
+        var checkbox = event.target;
+        if (!checkbox.matches('input.task-list-item-checkbox[data-nc-task-line]') ||
+            checkbox.disabled || !currentPath || mode !== 'view' || taskSavePending || isDraftDirty()) return;
+
+        var path = currentPath;
+        var line = checkbox.dataset.ncTaskLine;
+        var checked = checkbox.checked;
+        var previous = checkbox.defaultChecked;
+        var baseContent = baseNoteContent;
+        taskSavePending = true;
+        updateOnlineTaskControls();
+        try {
+            var res = await fetch('/online/api/note/task', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path: path, line: Number(line), checked: checked, baseContent: baseContent })
+            });
+            var data = await res.json();
+            if (!res.ok || typeof data.content !== 'string') throw new Error(data.error || '任务保存失败');
+            if (currentPath !== path || baseNoteContent !== baseContent || isDraftDirty()) return;
+            baseNoteContent = data.content;
+            editor.value = data.content;
+            var current = viewer.querySelector('input.task-list-item-checkbox[data-nc-task-line="' + line + '"]');
+            if (current) {
+                current.defaultChecked = checked;
+                current.checked = checked;
+                var item = current.closest('li.task-list-item');
+                if (item) {
+                    item.classList.toggle('is-checked', checked);
+                    item.setAttribute('data-task', checked ? 'x' : '');
+                }
+            }
+        } catch (error) {
+            checkbox.checked = previous;
+            if (currentPath === path) setMsg(error.message, 'err');
+        } finally {
+            taskSavePending = false;
+            updateOnlineTaskControls();
+        }
+    });
 
     document.getElementById('btnCreateNote').onclick = function () {
         var slash = currentPath.lastIndexOf('/');

@@ -9,15 +9,27 @@ export async function readHttpBody(req: HttpReq): Promise<string> {
     return body.toString('utf8');
 }
 
+export class HttpBodyTooLargeError extends Error {}
+
 /** 读取 HTTP 请求体为 Buffer */
-export function readHttpBodyBuffer(req: HttpReq): Promise<Buffer> {
+export function readHttpBodyBuffer(req: HttpReq, maxBytes = Infinity): Promise<Buffer> {
     return new Promise((resolve, reject) => {
         const chunks: Uint8Array<ArrayBufferLike>[] = [];
+        let size = 0;
+        let exceeded = false;
         req.on('data', (chunk: Buffer | string) => {
+            if (exceeded) return;
             const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            size += buf.byteLength;
+            if (size > maxBytes) {
+                exceeded = true;
+                chunks.length = 0;
+                reject(new HttpBodyTooLargeError('HTTP request body exceeds the size limit'));
+                return;
+            }
             chunks.push(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
         });
-        req.on('end', () => resolve(Buffer.concat(chunks)));
+        req.on('end', () => { if (!exceeded) resolve(Buffer.concat(chunks, size)); });
         req.on('error', reject);
     });
 }
