@@ -408,6 +408,44 @@ export class OnlineHttpHandlers {
         }
     }
 
+    async handleOnlineNoteCreate(req: HttpReq, res: HttpRes) {
+        const reply = (status: number, data: Record<string, string>) => {
+            res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+            res.end(JSON.stringify(data));
+        };
+        let path = '';
+        try {
+            const data = parseJsonRecord(await readHttpBody(req));
+            const name = typeof data?.name === 'string' ? data.name.trim().replace(/\.md$/i, '') : '';
+            const folderPath = typeof data?.folder === 'string' ? data.folder.trim() : '';
+            if (!name || /[<>:"/\\|?*\x00-\x1f]|[. ]$/.test(name) ||
+                /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) {
+                reply(400, { error: '请输入有效的笔记名称，名称不能包含路径或文件名保留字符。' });
+                return;
+            }
+            const folder = !folderPath || folderPath === '/'
+                ? this.app.vault.getRoot()
+                : this.app.vault.getFolderByPath(folderPath);
+            if (!folder) {
+                reply(404, { error: '目标目录不存在。' });
+                return;
+            }
+            path = (folder.isRoot() ? '' : folder.path + '/') + name + '.md';
+            if (this.app.vault.getAbstractFileByPath(path)) {
+                reply(409, { error: '此目录下已有同名文件。' });
+                return;
+            }
+            const file = await this.app.vault.create(path, '');
+            reply(201, { path: file.path, basename: file.basename });
+        } catch (error: unknown) {
+            if (path && this.app.vault.getAbstractFileByPath(path)) {
+                reply(409, { error: '此目录下已有同名文件。' });
+            } else {
+                reply(500, { error: errorMessage(error) || '新建笔记失败。' });
+            }
+        }
+    }
+
     async handleOnlineNoteSave(req: HttpReq, res: HttpRes) {
         try {
             let body = await readHttpBody(req);

@@ -269,7 +269,29 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         :is(#viewer, #linkPreviewBody).obsidian-online-render .textarea-container textarea.code_block_textarea { pointer-events: auto; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render .code_block_textarea_btn_container { pointer-events: auto; }
         :is(#viewer, #linkPreviewBody).obsidian-online-render button.code_block_textarea_btn { cursor: pointer; }
-        #editor { width: 100%; min-height: 320px; box-sizing: border-box; padding: 0.6rem; font-family: ui-monospace, monospace; font-size: 0.88rem; border-radius: 6px; border: 1px solid #8884; resize: vertical; }
+        .editor-workspace { border: 1px solid var(--line); border-radius: 0.8rem; overflow: hidden; background: var(--surface); }
+        .editor-tools { display: flex; gap: 0.3rem; flex-wrap: wrap; padding: 0.45rem; border-bottom: 1px solid var(--line); background: var(--background); }
+        .editor-tools button { min-width: 2rem; padding: 0.3rem 0.55rem; font-size: 0.82rem; }
+        #editor, .editor-search-measure { padding: 1rem; font: 0.95rem/1.7 ui-monospace, Consolas, monospace; tab-size: 4; white-space: pre-wrap; overflow-wrap: break-word; }
+        #editor { display: block; width: 100%; height: 55dvh; min-height: 17rem; border: 0; resize: vertical; color: var(--ink); background: var(--surface); }
+        #editor:focus-visible { outline-offset: -2px; }
+        .editor-search-measure { position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none; }
+        .editor-find { display: grid; gap: 0.4rem; padding: 0.55rem; border-bottom: 1px solid var(--line); background: var(--background); }
+        .editor-find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+        .editor-find input { flex: 1 1 9rem; min-width: 0; padding: 0.35rem 0.55rem; border: 1px solid var(--line); border-radius: 0.45rem; font: inherit; background: var(--surface); color: var(--ink); }
+        .editor-find button { padding: 0.35rem 0.55rem; font-size: 0.8rem; }
+        #editorFindStatus { margin: 0; color: var(--muted); font-size: 0.75rem; }
+        .editor-status { margin: 0; padding: 0.4rem 0.75rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.75rem; }
+        @media (max-width: 360px) {
+            .topbar-inner, .note-history { gap: 0.125rem; }
+            .topbar-action, #btnStar, .note-history button { width: 2.25rem; }
+        }
+        .create-dialog { width: min(25rem, calc(100% - 2rem)); padding: 1.2rem; border: 1px solid var(--line); border-radius: 0.8rem; color: var(--ink); background: var(--surface); }
+        .create-dialog::backdrop { background: #11191465; }
+        .create-dialog h2 { margin: 0 0 0.85rem; font-size: 1.2rem; }
+        .create-dialog label { display: block; margin-top: 0.65rem; }
+        .create-dialog input { width: 100%; margin-top: 0.25rem; padding: 0.55rem; border: 1px solid var(--line); border-radius: 0.55rem; font: inherit; color: inherit; background: var(--surface); }
+        .create-dialog-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.8rem; }
         .msg { font-size: 0.9rem; margin-top: 0.5rem; white-space: pre-wrap; word-break: break-word; max-height: 45vh; overflow: auto; }
         .msg:empty { display: none; }
         .msg.err { color: #c22; }
@@ -308,6 +330,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             <button type="button" id="btnEdit" class="topbar-action hidden" aria-label="编辑" title="编辑">
                 <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20Z"/></svg>
             </button>
+            <button type="button" id="btnCreateNote" class="topbar-action" aria-label="新建笔记" title="新建笔记">
+                <svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
         </div>
     </header>
     <div id="layout" class="layout">
@@ -335,8 +360,8 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 <button type="button" id="btnDownloadHtml" class="hidden" title="下载当前笔记为 HTML" disabled>下载 HTML</button>
             </div>
             <div class="toolbar">
-                <button type="button" class="hidden" id="btnView">查看</button>
-                <button type="button" class="primary hidden" id="btnSave">保存</button>
+                <button type="button" class="hidden" id="btnView">预览</button>
+                <button type="button" class="primary hidden" id="btnSave" title="保存（Ctrl+S / ⌘S）">保存</button>
                 <button type="button" class="hidden" id="btnDiscard">放弃修改</button>
             </div>
             <p class="msg" id="msg" role="status"></p>
@@ -345,8 +370,33 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
                 <ol id="outlineList"></ol>
             </details>
             <div id="viewer" class="markdown-preview-view obsidian-online-render hidden" role="document"></div>
-            <label for="editor" class="hidden">Markdown 正文</label>
-            <textarea id="editor" class="hidden" spellcheck="false"></textarea>
+            <div id="editorWorkspace" class="editor-workspace hidden">
+                <div class="editor-tools" aria-label="Markdown 格式">
+                    <button type="button" data-markdown="heading">标题</button>
+                    <button type="button" data-markdown="bold" title="粗体（Ctrl+B / ⌘B）">粗体</button>
+                    <button type="button" data-markdown="list">列表</button>
+                    <button type="button" data-markdown="quote">引用</button>
+                    <button type="button" data-markdown="link">双链</button>
+                    <button type="button" data-markdown="code">代码块</button>
+                    <button type="button" id="btnEditorFind" aria-expanded="false" aria-controls="editorFindPanel" title="查找与替换（Ctrl+F / ⌘F）">查找替换</button>
+                </div>
+                <section id="editorFindPanel" class="editor-find hidden" role="search" aria-label="在当前笔记中查找与替换">
+                    <div class="editor-find-row">
+                        <input type="search" id="editorFind" aria-label="查找文字" placeholder="查找文字" autocomplete="off">
+                        <button type="button" id="btnEditorFindPrev" title="上一个匹配" aria-label="上一个匹配" disabled>↑</button>
+                        <button type="button" id="btnEditorFindNext" title="下一个匹配" aria-label="下一个匹配" disabled>↓</button>
+                        <button type="button" id="btnCloseEditorFind" aria-label="关闭查找替换">×</button>
+                    </div>
+                    <div class="editor-find-row">
+                        <input type="text" id="editorReplace" aria-label="替换为" placeholder="替换为" autocomplete="off">
+                        <button type="button" id="btnEditorReplace" disabled>替换当前</button>
+                        <button type="button" id="btnEditorReplaceAll" disabled>全部替换</button>
+                    </div>
+                    <p id="editorFindStatus" role="status"></p>
+                </section>
+                <textarea id="editor" aria-label="Markdown 正文" placeholder="输入 Markdown 正文…" spellcheck="false"></textarea>
+                <p id="editorStatus" class="editor-status"></p>
+            </div>
         </main>
         <aside class="note-graph hidden" id="noteGraph" aria-labelledby="noteGraphTitle">
             <h2 class="note-graph-title" id="noteGraphTitle">图谱</h2>
@@ -370,6 +420,18 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         <h2 id="linkPreviewTitle"></h2>
         <div id="linkPreviewBody" class="obsidian-online-render" aria-live="polite"></div>
     </aside>
+    <dialog id="createNoteDialog" class="create-dialog" aria-labelledby="createNoteTitle">
+        <form id="createNoteForm">
+            <h2 id="createNoteTitle">新建笔记</h2>
+            <label>笔记名称<input id="createNoteName" type="text" required autofocus autocomplete="off"></label>
+            <label>目标目录<input id="createNoteFolder" type="text" placeholder="留空使用根目录" autocomplete="off"></label>
+            <p id="createNoteStatus" class="msg err" role="status"></p>
+            <div class="create-dialog-actions">
+                <button type="button" id="btnCancelCreate">取消</button>
+                <button type="submit" class="primary" id="btnConfirmCreate">创建</button>
+            </div>
+        </form>
+    </dialog>
     <script>
 (function () {
     var layout = document.getElementById('layout');
@@ -428,6 +490,24 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var btnSave = document.getElementById('btnSave');
     var viewer = document.getElementById('viewer');
     var editor = document.getElementById('editor');
+    var editorWorkspace = document.getElementById('editorWorkspace');
+    var editorStatus = document.getElementById('editorStatus');
+    var editorFindPanel = document.getElementById('editorFindPanel');
+    var btnEditorFind = document.getElementById('btnEditorFind');
+    var editorFind = document.getElementById('editorFind');
+    var editorReplace = document.getElementById('editorReplace');
+    var editorFindStatus = document.getElementById('editorFindStatus');
+    var btnEditorFindPrev = document.getElementById('btnEditorFindPrev');
+    var btnEditorFindNext = document.getElementById('btnEditorFindNext');
+    var btnEditorReplace = document.getElementById('btnEditorReplace');
+    var btnEditorReplaceAll = document.getElementById('btnEditorReplaceAll');
+    var createNoteDialog = document.getElementById('createNoteDialog');
+    var createNoteForm = document.getElementById('createNoteForm');
+    var createNoteName = document.getElementById('createNoteName');
+    var createNoteFolder = document.getElementById('createNoteFolder');
+    var createNoteStatus = document.getElementById('createNoteStatus');
+    var btnCancelCreate = document.getElementById('btnCancelCreate');
+    var btnConfirmCreate = document.getElementById('btnConfirmCreate');
     var msg = document.getElementById('msg');
     var linkPreview = document.getElementById('linkPreview');
     var linkPreviewTitle = document.getElementById('linkPreviewTitle');
@@ -494,6 +574,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     function setMode(m) {
         mode = m;
+        editorWorkspace.classList.toggle('hidden', m !== 'edit');
         btnDownloadHtml.classList.toggle('hidden', m !== 'view');
         updateStarButton();
         updateDraftControls();
@@ -505,14 +586,12 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             updateNoteGraph();
             viewer.innerHTML = '';
             viewer.classList.add('hidden');
-            editor.classList.add('hidden');
             btnSave.classList.add('hidden');
             btnView.classList.add('hidden');
             btnEdit.classList.add('hidden');
             return;
         }
         viewer.classList.toggle('hidden', m !== 'view');
-        editor.classList.toggle('hidden', m !== 'edit');
         btnSave.classList.toggle('hidden', m !== 'edit');
         // 查看态不显示「查看」；编辑态不显示「编辑」（编辑态显示「查看」可回到预览）
         btnView.classList.toggle('hidden', m !== 'edit' || !currentPath);
@@ -1168,7 +1247,10 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         }
     }
 
+    var finderFolder = null;
+
     function search() {
+        finderFolder = null;
         var term = q.value.trim();
         updateStarredVisibility();
         var query = term ? '?q=' + encodeURIComponent(term) : '?recent=1';
@@ -1180,8 +1262,9 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         });
     }
 
-    function browseFolder(path) {
-        setFinderCollapsed(false);
+    function browseFolder(path, showFinder) {
+        finderFolder = path;
+        if (showFinder !== false) setFinderCollapsed(false);
         return loadFinder('/online/api/folder?path=' + encodeURIComponent(path), function (data) {
             var label = data.path === '/' ? '根目录' : data.path;
             var empty = !data.folders.length && !data.results.length;
@@ -1527,11 +1610,219 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     function updateDraftControls() {
         btnDiscard.classList.toggle('hidden', mode !== 'edit' || !isDraftDirty());
+        if (mode !== 'edit') return;
+        var text = editor.value;
+        var lines = text ? text.split('\\n').length : 0;
+        editorStatus.textContent = (isDraftDirty() ? '未保存' : '已保存') + ' · ' + lines + ' 行 · ' + text.length + ' 字符';
     }
+
+    function editText(text, start, end, selectFrom, selectTo) {
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(start, end);
+        if (!document.execCommand('insertText', false, text)) {
+            editor.setRangeText(text, start, end, 'end');
+            rememberDraft();
+            updateDraftControls();
+        }
+        editor.setSelectionRange(start + selectFrom, start + selectTo);
+    }
+
+    function isEditorFindOpen() {
+        return !editorFindPanel.classList.contains('hidden');
+    }
+
+    function setEditorFindOpen(open, focusEditor) {
+        editorFindPanel.classList.toggle('hidden', !open);
+        btnEditorFind.setAttribute('aria-expanded', String(open));
+        if (open) {
+            updateEditorMatches();
+            editorFind.focus({ preventScroll: true });
+            editorFind.select();
+        } else if (mode === 'edit' && focusEditor !== false) {
+            editor.focus({ preventScroll: true });
+        }
+    }
+
+    function editorMatches() {
+        var term = editorFind.value;
+        var positions = [];
+        if (term) {
+            for (var index = editor.value.indexOf(term); index >= 0; index = editor.value.indexOf(term, index + term.length)) {
+                positions.push(index);
+            }
+        }
+        return positions;
+    }
+
+    function selectedEditorMatch(positions) {
+        return editor.selectionEnd - editor.selectionStart === editorFind.value.length
+            ? positions.indexOf(editor.selectionStart) : -1;
+    }
+
+    function updateEditorMatches(message) {
+        if (!isEditorFindOpen()) return;
+        var positions = editorMatches();
+        var active = selectedEditorMatch(positions);
+        [btnEditorFindPrev, btnEditorFindNext, btnEditorReplace, btnEditorReplaceAll].forEach(function (button) {
+            button.disabled = !positions.length;
+        });
+        var count = positions.length
+            ? (active >= 0 ? (active + 1) + ' / ' : '') + positions.length + ' 处匹配'
+            : editorFind.value ? '没有匹配' : '';
+        editorFindStatus.textContent = [message, count].filter(Boolean).join(' · ');
+    }
+
+    function revealEditorMatch(start) {
+        editor.focus({ preventScroll: true });
+        editor.setSelectionRange(start, start + editorFind.value.length);
+        var measure = document.createElement('div');
+        measure.className = 'editor-search-measure';
+        measure.setAttribute('aria-hidden', 'true');
+        measure.setAttribute('style', 'width:' + editor.clientWidth + 'px');
+        var marker = document.createElement('span');
+        marker.textContent = editor.value.charAt(start);
+        var lineEnd = editor.value.indexOf('\\n', start);
+        measure.append(editor.value.slice(0, start), marker, editor.value.slice(start + 1, lineEnd < 0 ? undefined : lineEnd));
+        document.body.append(measure);
+        var top = marker.offsetTop;
+        var height = marker.offsetHeight;
+        measure.remove();
+        if (top < editor.scrollTop || top + height > editor.scrollTop + editor.clientHeight) {
+            editor.scrollTop = Math.max(0, top - editor.clientHeight / 3);
+        }
+    }
+
+    function findInEditor(direction, afterReplace) {
+        var positions = editorMatches();
+        if (!positions.length) return;
+        var active = afterReplace ? -1 : selectedEditorMatch(positions);
+        var index = active + direction;
+        if (active < 0) {
+            index = positions.findIndex(function (start) {
+                return start >= (direction > 0 ? editor.selectionEnd : editor.selectionStart);
+            });
+            if (direction < 0) index = index < 0 ? positions.length - 1 : index - 1;
+        }
+        if (direction > 0 && (index < 0 || index >= positions.length)) index = 0;
+        if (direction < 0 && index < 0) index = positions.length - 1;
+        revealEditorMatch(positions[index]);
+        updateEditorMatches();
+    }
+
+    btnEditorFind.onclick = function () { setEditorFindOpen(!isEditorFindOpen()); };
+    document.getElementById('btnCloseEditorFind').onclick = function () { setEditorFindOpen(false); };
+    btnEditorFindPrev.onclick = function () { findInEditor(-1); };
+    btnEditorFindNext.onclick = function () { findInEditor(1); };
+    editorFind.addEventListener('input', function () { updateEditorMatches(); });
+    editorFindPanel.addEventListener('keydown', function (event) {
+        if (event.isComposing) return;
+        if (event.key === 'Escape') setEditorFindOpen(false);
+        if (event.key === 'Enter' && event.target === editorFind) {
+            event.preventDefault();
+            findInEditor(event.shiftKey ? -1 : 1);
+        }
+    });
+
+    btnEditorReplace.onclick = function () {
+        var positions = editorMatches();
+        if (!positions.length) return;
+        var active = selectedEditorMatch(positions);
+        var start = active >= 0 ? positions[active] :
+            (positions.find(function (index) { return index >= editor.selectionEnd; }) ?? positions[0]);
+        var replacement = editorReplace.value;
+        if (replacement !== editorFind.value) {
+            editText(replacement, start, start + editorFind.value.length, replacement.length, replacement.length);
+        } else {
+            editor.setSelectionRange(start + replacement.length, start + replacement.length);
+        }
+        findInEditor(1, true);
+        updateEditorMatches('已替换 1 处');
+    };
+
+    btnEditorReplaceAll.onclick = function () {
+        var positions = editorMatches();
+        if (!positions.length) return;
+        var term = editorFind.value;
+        var replacement = editorReplace.value;
+        if (term !== replacement) {
+            var changed = editor.value.split(term).join(replacement);
+            var cursor = Math.min(editor.selectionStart, changed.length);
+            editText(changed, 0, editor.value.length, cursor, cursor);
+        }
+        updateEditorMatches('已替换 ' + positions.length + ' 处');
+    };
+
+    window.addEventListener('keydown', function (event) {
+        if (mode !== 'edit' || createNoteDialog.open || event.defaultPrevented || event.isComposing) return;
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+            event.preventDefault();
+            setEditorFindOpen(true);
+        } else if (event.key === 'F3' && isEditorFindOpen()) {
+            event.preventDefault();
+            findInEditor(event.shiftKey ? -1 : 1);
+        }
+    });
+
+    function applyMarkdownFormat(format) {
+        var start = editor.selectionStart;
+        var end = editor.selectionEnd;
+        var selected = editor.value.slice(start, end);
+        var lines = { heading: '## ', list: '- ', quote: '> ' };
+        if (lines[format]) {
+            var lineStart = start ? editor.value.lastIndexOf('\\n', start - 1) + 1 : 0;
+            var length = Math.max(start, end);
+            var lineEnd = editor.value.indexOf('\\n', length);
+            if (lineEnd < 0) lineEnd = editor.value.length;
+            if (end > start && editor.value.charAt(end - 1) === '\\n') lineEnd = end - 1;
+            var original = editor.value.slice(lineStart, lineEnd);
+            var changed = original.split('\\n').map(function (line) { return lines[format] + line; }).join('\\n');
+            var cursor = start - lineStart + lines[format].length;
+            editText(changed, lineStart, lineEnd, cursor, start === end ? cursor : changed.length);
+            return;
+        }
+        var marks = format === 'bold' ? ['**', '**'] :
+            format === 'link' ? ['[[', ']]'] : ['\`\`\`\\n', '\\n\`\`\`'];
+        editText(marks[0] + selected + marks[1], start, end, marks[0].length, marks[0].length + selected.length);
+    }
+
+    editorWorkspace.querySelectorAll('button[data-markdown]').forEach(function (button) {
+        button.addEventListener('pointerdown', function (event) {
+            if (event.pointerType === 'mouse') event.preventDefault();
+        });
+        button.onclick = function () { applyMarkdownFormat(button.dataset.markdown); };
+    });
+
+    editor.addEventListener('keydown', function (event) {
+        if (event.isComposing) return;
+        if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+            var key = event.key.toLowerCase();
+            if (key === 's' || key === 'b') {
+                event.preventDefault();
+                if (key === 's') btnSave.click();
+                else applyMarkdownFormat('bold');
+            }
+        } else if (event.key === 'Tab' && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            var start = editor.selectionStart;
+            var end = editor.selectionEnd;
+            var selected = editor.value.slice(start, end);
+            if (selected.trimEnd().includes('\\n')) {
+                var lineStart = editor.value.lastIndexOf('\\n', start - 1) + 1;
+                var text = editor.value.slice(lineStart, end).replace(/^.+/gm, '    $&');
+                editText(text, lineStart, end, 0, text.length);
+            } else {
+                editText('    ' + selected, start, end, 4, 4 + selected.length);
+            }
+        } else if (event.key === 'Escape') {
+            if (isEditorFindOpen()) setEditorFindOpen(false);
+            else btnSave.focus({ preventScroll: true });
+        }
+    });
 
     editor.addEventListener('input', function () {
         rememberDraft();
         updateDraftControls();
+        updateEditorMatches();
     });
     window.addEventListener('beforeunload', function (event) {
         if (!isDraftDirty() && !drafts.size) return;
@@ -1539,10 +1830,10 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         event.returnValue = '';
     });
 
-    async function loadNote(path, pushHistory, heading, restoreScroll) {
+    async function loadNote(path, pushHistory, heading, restoreScroll, editOnOpen) {
         heading = heading || '';
         if (pushHistory && currentPath === path && currentHeading === heading) return;
-        if (pushHistory && !confirmLeavingDraft()) return;
+        if (pushHistory && !editOnOpen && !confirmLeavingDraft()) return;
         rememberDraft();
         setHoveredLink(null);
         if (pushHistory) {
@@ -1556,6 +1847,7 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
         var gen = loadGeneration;
         setMsg('');
         currentPath = path;
+        setEditorFindOpen(false, false);
         btnDownloadHtml.disabled = true;
         noteOutline.open = false;
         noteOutline.classList.add('hidden');
@@ -1577,6 +1869,11 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
             baseNoteContent = draft ? draft.base : data.content || '';
             editor.value = draft ? draft.text : baseNoteContent;
             btnEdit.disabled = false;
+            if (editOnOpen) {
+                setMode('edit');
+                editor.focus({ preventScroll: true });
+                return;
+            }
             setMode('view');
             if (draft) setMsg('已恢复未保存的草稿，可在编辑中继续修改或保存。');
             updateNoteGraph();
@@ -1640,6 +1937,52 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     btnEdit.onclick = function () {
         if (!currentPath) return;
         setMode('edit');
+        editor.focus({ preventScroll: true });
+    };
+
+    document.getElementById('btnCreateNote').onclick = function () {
+        var slash = currentPath.lastIndexOf('/');
+        createNoteForm.reset();
+        createNoteFolder.value = finderFolder || (slash >= 0 ? currentPath.slice(0, slash) : '/');
+        createNoteStatus.textContent = '';
+        createNoteDialog.showModal();
+    };
+    btnCancelCreate.onclick = function () { createNoteDialog.close(); };
+    createNoteDialog.addEventListener('cancel', function (event) {
+        if (btnConfirmCreate.disabled) event.preventDefault();
+    });
+    createNoteForm.onsubmit = async function (event) {
+        event.preventDefault();
+        if (btnConfirmCreate.disabled || !confirmLeavingDraft()) return;
+        var name = createNoteName.value.trim();
+        if (!name) {
+            createNoteStatus.textContent = '请输入笔记名称。';
+            createNoteName.focus();
+            return;
+        }
+        var folder = createNoteFolder.value.trim();
+        btnConfirmCreate.disabled = true;
+        btnCancelCreate.disabled = true;
+        createNoteStatus.textContent = '';
+        try {
+            var res = await fetch('/online/api/note/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, folder: folder })
+            });
+            var data = await res.json();
+            if (!res.ok || !data.path) throw new Error(data.error || '新建笔记失败');
+            createNoteDialog.close();
+            if (narrowScreen.matches) setFinderCollapsed(true);
+            if (finderFolder !== null) browseFolder(finderFolder, false);
+            else search();
+            await loadNote(data.path, true, '', undefined, true);
+        } catch (error) {
+            createNoteStatus.textContent = error.message;
+        } finally {
+            btnConfirmCreate.disabled = false;
+            btnCancelCreate.disabled = false;
+        }
     };
 
     btnDiscard.onclick = function () {

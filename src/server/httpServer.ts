@@ -212,6 +212,8 @@ export class HTTPServer {
                     await this.online.handleOnlineNoteGet(req, res, parsedUrl);
                 } else if (parsedUrl.pathname === '/online/api/note' && req.method === 'POST') {
                     await this.online.handleOnlineNoteSave(req, res);
+                } else if (parsedUrl.pathname === '/online/api/note/create' && req.method === 'POST') {
+                    await this.online.handleOnlineNoteCreate(req, res);
                 } else if (parsedUrl.pathname === '/online/api/render' && req.method === 'POST') {
                     await this.online.handleOnlineRender(req, res);
                 } else if (parsedUrl.pathname === '/online/api/resolve-link' && req.method === 'GET') {
