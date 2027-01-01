@@ -164,6 +164,13 @@ export class OnlineHttpHandlers {
         }));
     }
 
+    handleOnlineRandomNote(res: HttpRes) {
+        const files = this.app.vault.getMarkdownFiles();
+        const file = files[Math.floor(Math.random() * files.length)];
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ path: file?.path ?? null }));
+    }
+
     async handleOnlineSearch(req: HttpReq, res: HttpRes, parsedUrl: ParsedReqUrl) {
         try {
             const term = queryString(parsedUrl, 'q').trim().toLowerCase();

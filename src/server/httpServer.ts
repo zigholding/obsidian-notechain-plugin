@@ -204,6 +204,8 @@ export class HTTPServer {
                     await this.online.handleOnlineResolveNote(req, res, parsedUrl);
                 } else if (parsedUrl.pathname === '/online/api/search' && req.method === 'GET') {
                     await this.online.handleOnlineSearch(req, res, parsedUrl);
+                } else if (parsedUrl.pathname === '/online/api/random-note' && req.method === 'GET') {
+                    this.online.handleOnlineRandomNote(res);
                 } else if (parsedUrl.pathname === '/online/api/folder' && req.method === 'GET') {
                     this.online.handleOnlineFolder(res, parsedUrl);
                 } else if (parsedUrl.pathname === '/online/api/graph' && req.method === 'GET') {

@@ -2443,6 +2443,22 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
 
     btnHome.onclick = function () { goHomeNote(true); };
 
+    async function openRandomNote() {
+        var generation = loadGeneration;
+        try {
+            var res = await fetch('/online/api/random-note');
+            if (!res.ok) throw new Error('无法读取随机笔记');
+            var data = await res.json();
+            if (!data.path || generation !== loadGeneration || currentPath) return;
+            history.replaceState({ ...history.state, onlineNote: undefined }, '', noteUrl(data.path));
+            initNoteHistory(true);
+            if (narrowScreen.matches && !q.value.trim()) setFinderCollapsed(true);
+            await loadNote(data.path);
+        } catch (error) {
+            if (generation === loadGeneration) setMsg(error.message, 'err');
+        }
+    }
+
     var bootParams = new URLSearchParams(window.location.search);
     var bootFilename = bootParams.get('filename');
     homeEntryQuery = (bootFilename || bootParams.get('path') || '').trim();
@@ -2450,9 +2466,10 @@ export const ONLINE_PAGE_HTML = `<!DOCTYPE html>
     var selectedNote = bootParams.get('note');
     initNoteHistory(!!(selectedNote || homeEntryQuery));
     setFinderCollapsed(!!(bootFilename?.trim() || (narrowScreen.matches && (selectedNote || homeEntryQuery))));
-    if (selectedNote) loadNote(selectedNote, false, bootParams.get('heading'));
-    else goHomeNote(false);
     q.value = bootParams.get('query') || '';
+    if (selectedNote) loadNote(selectedNote, false, bootParams.get('heading'));
+    else if (homeEntryQuery) goHomeNote(false);
+    else openRandomNote();
     renderStarredNotes();
     search();
 
