@@ -140,7 +140,43 @@ export async function get_customjs_func(target:string) {
     }
 }
 
-export async function get_str_func(app:App,target:string) {
+function resolveEasyApiMethod(path: string): unknown {
+    let owner: unknown = window.ea;
+    const parts = path.split('.');
+    try {
+        for (const [index, key] of parts.entries()) {
+            if (!key || key === '__proto__' || key === 'prototype' || key === 'constructor') return null;
+            if (owner === null || (typeof owner !== 'object' && typeof owner !== 'function')) return null;
+            // Include class methods and getters, but exclude built-in prototype helpers.
+            let source: object | null = owner;
+            while (source && !Object.prototype.hasOwnProperty.call(source, key)) {
+                source = Object.getPrototypeOf(source) as object | null;
+            }
+            if (!source || source === Object.prototype || source === Function.prototype) return null;
+            const value: unknown = Reflect.get(owner, key);
+            if (index === parts.length - 1) {
+                return typeof value === 'function' ? value.bind(owner) : null;
+            }
+            owner = value;
+        }
+    } catch {
+        // Optional plugin getters may be unavailable during startup.
+    }
+    return null;
+}
+
+export async function get_str_func(target: string): Promise<unknown> {
+    if (typeof target !== 'string' || !target) return null;
+
+    const prefix = /^(?:window\.)?ea\./.exec(target);
+    if (prefix) return resolveEasyApiMethod(target.slice(prefix[0].length));
+    return get_script_func(window.ea?.app, target);
+}
+
+// Online actions resolve script references without traversing the local EasyAPI object.
+export async function get_script_func(app: App | undefined, target: string) {
+    if (!/^(?:tp|cJS|customJS|customjs|customJs)\./.test(target)) return null;
+    if (!app) return (await get_customjs_func(target)) ?? null;
 
     let ufunc = await get_tp_func(app,target)
     if(ufunc){return ufunc}

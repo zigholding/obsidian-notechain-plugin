@@ -316,7 +316,7 @@ export class NCTextarea {
 							// 库自带函数
 							let ufunc: unknown = (nc.textarea as unknown as Record<string, unknown>)[fname];
 							if (typeof ufunc !== 'function') {
-								ufunc = await nc.utils.get_str_func(nc.app, fname);
+								ufunc = await nc.utils.get_str_func(fname);
 							}
 							if (typeof ufunc === 'function') {
 								let xbtn = buttonContainer.createEl('button', { text: name, cls: cls });

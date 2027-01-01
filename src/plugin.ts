@@ -49,7 +49,6 @@ export default class NoteChainPlugin extends Plugin {
 	status!: string;
 	debug!: boolean;
 	utils!: typeof ncUtils;
-	timerId: number | NodeJS.Timeout | null = null;
 	ob!: typeof obsidianApi;
 	easyapi!: EasyAPI;
 	httpServer: HTTPServer | null = null;

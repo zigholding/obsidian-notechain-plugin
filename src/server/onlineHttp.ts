@@ -284,7 +284,7 @@ export class OnlineHttpHandlers {
                 return;
             }
 
-            let ufunc = await nc.utils.get_str_func(this.app, fname);
+            let ufunc = await nc.utils.get_script_func(this.app, fname);
             if (typeof ufunc === 'function') {
                 const mock = createMockTextarea(textareaValue);
                 const mockEl: Record<string, unknown> = {};
