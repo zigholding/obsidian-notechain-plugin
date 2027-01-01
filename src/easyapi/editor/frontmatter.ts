@@ -201,27 +201,49 @@ export class EasyEditorFrontmatter {
         return items[items.length - 1];
     }
 
-    get_frontmatter_config(this: EasyEditor, tfile: TAbstractFile, key: string): unknown {
+    get_frontmatter_config(
+        this: EasyEditor, tfile: TAbstractFile, key: string,
+        onReference?: (source: TFile, value: unknown) => void,
+    ): unknown {
+        let value = this.get_inherited_frontmatter(tfile, key);
+        let visited: Set<TFile> | undefined;
+        while (typeof value === 'string' && value.trim()) {
+            const source = this.ea.file.get_tfile(value);
+            if (!source || source.extension !== 'md') break;
+            if (source === tfile || visited?.has(source)) return null;
+            (visited ??= new Set<TFile>()).add(source);
+
+            // Only an explicit value on the referenced note overrides the literal.
+            // Track missing fields too, so adding the key later updates consumers.
+            const referenced = this.get_frontmatter(source, key);
+            onReference?.(source, referenced);
+            if (referenced == null) break;
+            value = referenced;
+        }
+        return value;
+    }
+
+    get_inherited_frontmatter(this: EasyEditor, tfile: TAbstractFile, key: string): unknown {
         if (tfile instanceof TFile) {
             if (tfile.extension == 'md') {
                 const config = this.get_frontmatter(tfile, key);
-                if (config) { return config; }
+                if (config != null) { return config; }
             } else {
                 const file = this.ea.file.get_tfile(
                     tfile.path.slice(0, tfile.path.length - tfile.extension.length) + 'md'
                 );
                 if (file) {
                     const config = this.get_frontmatter(file, key);
-                    if (config) { return config; }
+                    if (config != null) { return config; }
                 }
             }
         } else {
             const file = this.ea.file.get_tfile(tfile.path + '/' + tfile.name + '.md');
             if (file) {
                 let config = this.get_frontmatter(file, key + '_folder');
-                if (config) { return config; }
+                if (config != null) { return config; }
                 config = this.get_frontmatter(file, key);
-                if (config) { return config; }
+                if (config != null) { return config; }
             }
         }
 
@@ -234,7 +256,7 @@ export class EasyEditorFrontmatter {
                 cfile = this.ea.file.get_tfile(this.get_vault_name());
             }
             const config = cfile ? this.get_frontmatter(cfile, key) : null;
-            if (config) { return config; }
+            if (config != null) { return config; }
             dir = dir.parent;
         }
         return null;

@@ -39,7 +39,9 @@ const onDeleteFile = (plugin: NoteChainPlugin) => {
 	plugin.registerEvent(plugin.app.vault.on(
 		'delete',
 		async (file: TAbstractFile) => {
+			plugin.explorer.forget_config_target(file);
 			if (file instanceof TFile) {
+				plugin.explorer.refresh_metadata(file, true);
 				await plugin.chain.chain_pop_node(file, true);
 			}
 			if (file.parent) {
@@ -69,6 +71,7 @@ const onRenameFile = (plugin: NoteChainPlugin) => {
 	plugin.registerEvent(plugin.app.vault.on(
 		'rename',
 		async (file: TAbstractFile, oldPath: string) => {
+			if (file instanceof TFile) plugin.explorer.refresh_metadata(file, true);
 			if (file instanceof TFolder) {
 				plugin.note_folder_renamed(oldPath, file.path);
 			}

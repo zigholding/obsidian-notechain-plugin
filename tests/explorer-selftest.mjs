@@ -7,7 +7,7 @@ class TFile {}
 class TFolder { isRoot() { return !this.parent; } }
 const mock = {
     TFile, TFolder, vaultBasePath: () => '/vault', asFileExplorerView: v => v,
-    isRecord: v => v && typeof v === 'object',
+    isRecord: v => v && typeof v === 'object', uniqueFileLookup: () => undefined,
 };
 function load(path) {
     const source = readFileSync(new URL('../src/' + path + '.ts', import.meta.url), 'utf8');
@@ -48,8 +48,11 @@ const subNote = add(sub, 'Sub.md', { style: 'blue' });
 const c = add(sub, 'C.md');
 const outside = add(root, 'Other.md');
 const app = {
-    vault: { getFileByPath: path => files.get(path) },
-    metadataCache: { getFileCache: f => ({ frontmatter: f.fm }) },
+    vault: {
+        getFileByPath: path => files.get(path) instanceof TFile ? files.get(path) : null,
+        getFiles: () => [...files.values()].filter(f => f instanceof TFile),
+    },
+    metadataCache: { getFileCache: f => ({ frontmatter: f.fm }), getFirstLinkpathDest: () => null },
     workspace: { getLeavesOfType: () => [{ view: { fileItems } }] },
 };
 editor.app = app;
@@ -64,7 +67,7 @@ const functions = {
 };
 class TestExplorer extends NCFileExplorer { async register() {} }
 const explorer = new TestExplorer({
-    app, editor, settings: { notechain: {
+    app, editor, easyapi: editor.ea, settings: { notechain: {
         field_of_display_text: 'notechain.display', field_of_background_color: 'notechain.style',
     } },
     utils: { get_str_func: async name => functions[name] },
@@ -81,7 +84,7 @@ await explorer.set_fileitem_style();
 assert.equal(title(a), '0000 A');
 const original = editor.get_frontmatter_config.bind(editor);
 const reads = [];
-editor.get_frontmatter_config = (f, key) => { reads.push(f); return original(f, key); };
+editor.get_frontmatter_config = (f, key, observe) => { reads.push(f); return original(f, key, observe); };
 a.fm.year = 0;
 await refresh(a);
 assert.equal(title(a), 'Y0 A');
@@ -124,6 +127,75 @@ delete parent.fm.notechain.display;
 await refresh(parent);
 assert.equal(title(c), 'C');
 console.log('Explorer refresh and function tests passed');
+
+const preset = add(root, 'Preset.md', { display: '◆ <year> <$0>', style: { color: 'blue' } });
+const bridge = add(root, 'Bridge.md', { style: 'Preset' });
+const { File } = load('easyapi/file');
+editor.ea.file = new File(app, editor.ea);
+// The generic API must not substitute a referenced note's inherited default.
+parent.fm.options = { size: 50 };
+outside.fm.options = { size: '[[Books/B|other]]' };
+assert.equal(editor.get_frontmatter_config(b, 'options.size'), 50);
+assert.equal(editor.get_frontmatter_config(outside, 'options.size'), '[[Books/B|other]]');
+for (const value of [false, 0, '', { width: 24 }]) {
+    b.fm.options = { size: value };
+    assert.deepEqual(editor.get_frontmatter_config(outside, 'options.size'), value);
+}
+outside.fm.label = 'Preset';
+assert.equal(editor.get_frontmatter_config(outside, 'label'), 'Preset');
+preset.fm.label = 'borrowed';
+assert.equal(editor.get_frontmatter_config(outside, 'label'), 'borrowed');
+a.fm.notechain = { display: 'Bridge' };
+await refresh(a);
+assert.equal(title(a), 'Bridge');
+bridge.fm.notechain.display = 'From <$0>';
+await refresh(bridge);
+assert.equal(title(a), 'From A');
+delete bridge.fm.notechain.display;
+await refresh(bridge);
+assert.equal(title(a), 'Bridge');
+a.fm.notechain = { display: '[[Preset|label]]', style: 'Bridge' };
+a.fm.year = 2027;
+await refresh(a);
+assert.equal(title(a), '◆ 2027 A');
+assert.equal(style(a).color, 'blue');
+reads.length = 0;
+preset.fm.words = 99;
+await refresh(preset);
+assert.ok(!reads.includes(a));
+reads.length = 0;
+preset.fm.notechain = { display: 'tp.user.title', style: '#123456' };
+await refresh(preset);
+assert.equal(title(a), 'Y2027 A');
+assert.equal(style(a).background, '#123456');
+assert.equal(style(a).color, undefined);
+assert.ok(!reads.includes(outside));
+bridge.fm.notechain.style = '[[Bridge]]';
+await refresh(bridge);
+assert.equal(style(a).background, undefined);
+preset.fm.notechain.display = 'Books/A';
+await refresh(preset);
+assert.equal(title(a), 'A');
+a.fm.notechain = { display: 'literal', style: 'red' };
+await refresh(a);
+reads.length = 0;
+await refresh(preset);
+assert.ok(!reads.includes(a));
+assert.equal(title(a), 'literal');
+assert.equal(style(a).background, 'red');
+parent.fm.notechain.style = '[[Preset]]';
+await refresh(parent);
+assert.equal(style(c).background, '#123456');
+preset.fm.notechain.style = { color: 'purple' };
+await refresh(preset);
+assert.equal(style(c).color, 'purple');
+assert.equal(style(a).background, 'red');
+delete preset.fm.notechain.style;
+await refresh(preset);
+assert.equal(style(c).color, undefined);
+delete parent.fm.notechain.style;
+await refresh(parent);
+console.log('Explorer preset tests passed');
 
 const { get_str_func, get_script_func } = load('utils');
 globalThis.window = { ea: { app, file: {

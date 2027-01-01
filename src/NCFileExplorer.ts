@@ -22,7 +22,43 @@ function isStyleFunction(value: unknown): value is string {
 	return typeof value === 'string' && (easyApiFunction.test(value) || styleFunction.test(value))
 }
 
+// Index each resolved hop so editing a preset only touches its consumers.
+class ConfigReferences {
+	private sources = new WeakMap<TAbstractFile, Set<TFile>>()
+	private consumers = new WeakMap<TFile, Set<TAbstractFile>>()
+	private snapshots = new WeakMap<TFile, string>()
+
+	forget(target: TAbstractFile) {
+		const previous = this.sources.get(target)
+		if (!previous) return
+		for (const source of previous) this.consumers.get(source)?.delete(target)
+		this.sources.delete(target)
+	}
+
+	add(target: TAbstractFile, source: TFile, value: unknown) {
+		const sources = this.sources.get(target) ?? new Set<TFile>()
+		sources.add(source)
+		this.sources.set(target, sources)
+		const consumers = this.consumers.get(source) ?? new Set<TAbstractFile>()
+		if (!consumers.size) this.snapshots.set(source, JSON.stringify(value ?? null))
+		consumers.add(target)
+		this.consumers.set(source, consumers)
+	}
+
+	dependents(source: TFile, read: () => unknown, force: boolean) {
+		const consumers = this.consumers.get(source)
+		if (!consumers?.size) return []
+		const snapshot = JSON.stringify(read() ?? null)
+		if (!force && this.snapshots.get(source) === snapshot) return []
+		this.snapshots.set(source, snapshot)
+		// Resolving again mutates the index during iteration.
+		return Array.from(consumers)
+	}
+}
+
 export class NCFileExplorer{
+	private displayRefs = new ConfigReferences()
+	private styleRefs = new ConfigReferences()
 	plugin:NoteChainPlugin;
 	app:App;
 	chain:NoteChain;
@@ -291,15 +327,23 @@ export class NCFileExplorer{
 		}	
 	}
 
+	private resolveConfig(target: TAbstractFile, key: string, refs: ConfigReferences): unknown {
+		refs.forget(target)
+		if (!key) return null
+		return this.plugin.editor.get_frontmatter_config(target, key,
+			(source, value) => refs.add(target, source, value))
+	}
+
 	get_field_of_display_text(tfile:TAbstractFile):string{
-		if(this.plugin.settings.notechain.field_of_display_text){
-			let item =  this.plugin.editor.get_frontmatter_config(tfile,this.plugin.settings.notechain.field_of_display_text)
-			if(typeof(item) != 'string'){
-				return ''
-			}
-			return item
-		}
-		return ''
+		const value = this.resolveConfig(tfile, this.plugin.settings.notechain.field_of_display_text, this.displayRefs)
+		return typeof value === 'string' ? value : ''
+	}
+
+	forget_config_target(file: TAbstractFile) {
+		this.displayRefs.forget(file)
+		this.styleRefs.forget(file)
+		this.invalidate_display_text(file)
+		this.styleRequests.delete(file)
 	}
 
 	get_origin_text(tfile:TAbstractFile){
@@ -400,6 +444,7 @@ export class NCFileExplorer{
 		}
 	}
 	set_display_text(){
+		this.displayRefs = new ConfigReferences()
 		this.invalidate_display_text()
 		let items = this.file_explorer?.fileItems
 		for(let key in items){
@@ -483,10 +528,9 @@ export class NCFileExplorer{
 
 	// Only configuration changes propagate. A child's own properties are local,
 	// even when its template or function comes from a parent folder.
-	refresh_metadata(file: TFile) {
+	refresh_metadata(file: TFile, referencesOnly = false) {
 		const items = this.file_explorer?.fileItems
 		const nc = this.plugin.settings.notechain
-		const change = this.rememberFolderConfig(file)
 		const update = (target: TAbstractFile, display: boolean, style: boolean, local: boolean) => {
 			const item = items?.[target.path]
 			if (display) {
@@ -509,6 +553,17 @@ export class NCFileExplorer{
 		}
 		const display = !!(nc.field_of_display_text || nc.field_of_confluence_tab_format)
 		const style = !!nc.field_of_background_color
+		const refreshRefs = (refs: ConfigReferences, key: string, title: boolean) => {
+			if (!key) return
+			const read = () => this.plugin.editor.get_frontmatter(file, key)
+			for (const target of refs.dependents(file, read, referencesOnly)) {
+				update(target, title, !title, false)
+			}
+		}
+		refreshRefs(this.displayRefs, nc.field_of_display_text, true)
+		refreshRefs(this.styleRefs, nc.field_of_background_color, false)
+		if (referencesOnly) return
+		const change = this.rememberFolderConfig(file)
 		update(file, display, style, true)
 		const canvas = items?.[file.path.replace(/\.md$/, '.canvas')]?.file
 		if (canvas && canvas !== file) update(canvas, display, style, true)
@@ -521,7 +576,7 @@ export class NCFileExplorer{
 				update(child, titles, styles, false)
 				if (child instanceof TFolder) {
 					const note = this.app.vault.getFileByPath(`${child.path}/${child.name}.md`)
-					const inherits = (key: string) => !note || !this.plugin.editor.get_frontmatter(note, key)
+					const inherits = (key: string) => !note || this.plugin.editor.get_frontmatter(note, key) == null
 					visit(child, titles && inherits(nc.field_of_display_text),
 						styles && inherits(nc.field_of_background_color))
 				}
@@ -531,8 +586,7 @@ export class NCFileExplorer{
 	}
 
 	private styleConfig(file: TAbstractFile) {
-		const key = this.plugin.settings.notechain.field_of_background_color
-		return key ? this.plugin.editor.get_frontmatter_config(file, key) ?? null : null
+		return this.resolveConfig(file, this.plugin.settings.notechain.field_of_background_color, this.styleRefs)
 	}
 
 	async get_fileitem_style(file: TAbstractFile, config = this.styleConfig(file)) {
@@ -543,6 +597,7 @@ export class NCFileExplorer{
 	}
 
 	async set_fileitem_style(){
+		this.styleRefs = new ConfigReferences()
 		const items = this.file_explorer?.fileItems
 		for (const key in items) {
 			await this.set_fileitem_style_of_file(items[key].file)
